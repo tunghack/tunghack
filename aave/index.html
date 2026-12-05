@@ -259,6 +259,14 @@ async function loadMarket([label,chain,prov],user){
     r.sup=num(r.u.aBal,r.dec);r.vd=num(r.u.varDebt,r.dec);r.sd=num(r.u.stableDebt,r.dec);
     r.supApy=rd?apy(rd.liquidityRate):null;r.borApy=rd?apy(rd.variableBorrowRate):null;
   });
+  // Effective liquidation threshold per asset: the E-Mode one when the asset is in the user's E-Mode category.
+  held.forEach(r=>{r.elt=r.lt;r.inE=false});
+  if(emId>0n){
+    const sup=held.filter(r=>r.sup>0);
+    const er=await multi(chain,[[pool,enc(POOL,'getEModeCategoryCollateralConfig',[emId])],[pool,enc(POOL,'getEModeCategoryCollateralBitmap',[emId])],...sup.map(r=>[pool,enc(POOL,'getReserveData',[r.addr])])]);
+    const cc=dec(POOL,'getEModeCategoryCollateralConfig',er[0])?.[0],bm=dec(POOL,'getEModeCategoryCollateralBitmap',er[1])?.[0];
+    if(cc&&bm!=null)sup.forEach((r,i)=>{const rd=dec(POOL,'getReserveData',er[2+i])?.[0];if(rd&&((bm>>BigInt(rd[7]))&1n)){r.elt=Number(cc[1])/1e4;r.inE=true}});
+  }
   let emLabel='';
   if(emId>0n){const n=res.length;emLabel=dec(POOL,'getEModeCategoryLabel',res[n-2])?.[0]||dec(POOL,'getEModeCategoryData',res[n-1])?.[0]?.[4]||('category '+emId)}
   const supUsd=held.reduce((s,r)=>s+r.sup*(r.price||0),0);
@@ -305,7 +313,7 @@ function marketHTML(m){
   </div>
   <div class="cols">
     <div><h3>Supplied <span class="mut">${usd(sup.reduce((s,r)=>s+r.sup*(r.price||0),0))}</span></h3>
-    ${sup.length?`<table class="stack"><thead><tr><th>Asset</th><th>Balance</th><th>Value</th><th>APY</th><th>Collateral</th></tr></thead><tbody>${sup.map(r=>`<tr><td class="sym">${esc(r.sym)}</td><td>${amt(r.sup)}</td><td>${v(r.sup,r.price)}</td><td>${r.supApy==null?'—':pct(r.supApy)}</td><td class="${r.u.useAsCollateral?'on':'off'}">${r.u.useAsCollateral?'Yes':'No'}${r.u.useAsCollateral&&r.lt!=null?` <span class="mut">(LT ${pct(r.lt,1)})</span>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing supplied.</p>'}</div>
+    ${sup.length?`<table class="stack"><thead><tr><th>Asset</th><th>Balance</th><th>Value</th><th>APY</th><th>Collateral</th></tr></thead><tbody>${sup.map(r=>`<tr><td class="sym">${esc(r.sym)}</td><td>${amt(r.sup)}</td><td>${v(r.sup,r.price)}</td><td>${r.supApy==null?'—':pct(r.supApy)}</td><td class="${r.u.useAsCollateral?'on':'off'}">${r.u.useAsCollateral?'Yes':'No'}${r.u.useAsCollateral&&r.elt!=null?` <span class="mut">(LT ${pct(r.elt,1)}${r.inE?' E-Mode':''})</span>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing supplied.</p>'}</div>
     <div><h3>Borrowed <span class="mut">${usd(bor.reduce((s,r)=>s+(r.vd+r.sd)*(r.price||0),0))}</span></h3>
     ${bor.length?`<table class="stack"><thead><tr><th>Asset</th><th>Debt</th><th>Value</th><th>APY</th><th>Rate</th></tr></thead><tbody>${bor.map(r=>`<tr><td class="sym">${esc(r.sym)}</td><td>${amt(r.vd+r.sd)}</td><td>${v(r.vd+r.sd,r.price)}</td><td>${r.borApy==null?'—':pct(r.borApy)}</td><td>${r.sd>0?(r.vd>0?'Mixed':'Stable'):'Variable'}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing borrowed.</p>'}</div>
   </div></section>`;
