@@ -194,8 +194,9 @@ const enc=(ifc,fn,args=[])=>ifc.encodeFunctionData(fn,args);
 // ---- formatting ----
 const num=(v,d)=>Number(E.formatUnits(v,d));
 const usd=n=>n>0&&n<0.01?'<$0.01':n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:n>=1e6?0:2});
-const amt=n=>n===0?'0':n>=1000?n.toLocaleString('en-US',{maximumFractionDigits:2}):n>=1?n.toLocaleString('en-US',{maximumFractionDigits:4}):n.toLocaleString('en-US',{maximumSignificantDigits:5});
-const pct=(n,d=2)=>(n*100).toLocaleString('en-US',{maximumFractionDigits:d})+'%';
+const D5={minimumFractionDigits:5,maximumFractionDigits:5};
+const amt=n=>n.toLocaleString('en-US',D5);
+const pct=n=>(n*100).toLocaleString('en-US',D5)+'%';
 const apy=r=>{const apr=Number(r)/1e27;return Math.pow(1+apr/31536000,31536000)-1};
 const hfCol=h=>h<1.1?'var(--red)':h<1.5?'#f39a3b':h<2?'var(--yel)':h<3?'var(--teal)':'var(--sky)';
 const hfPos=h=>Math.max(0,Math.min(1,Math.log(Math.max(h,1))/Math.log(5)))*100; // 1 → 0%, 5 → 100%, log scale
@@ -243,7 +244,7 @@ function marketHTML(m){
   return `<section class="mkt">
   <div class="mh"><h2>${esc(m.label)}</h2><div style="display:flex;gap:8px;flex-wrap:wrap">${m.emLabel?`<span class="tag">E-Mode: ${esc(m.emLabel)}</span>`:''}<span class="tag">${esc(CH[m.chain].n)}</span></div></div>
   <div class="hf">
-    <div><div class="mut" style="font-size:14px">Health factor</div><div class="big" style="color:${fin?hfCol(m.hf):'var(--sky)'}">${fin?m.hf.toFixed(2):'∞'}</div><div class="mut" style="font-size:14px">${fin?(m.hf<1?'Liquidatable now':m.hf<1.1?'At risk of liquidation':m.hf<1.5?'Thin margin':'Healthy'):'No debt'}</div></div>
+    <div><div class="mut" style="font-size:14px">Health factor</div><div class="big" style="color:${fin?hfCol(m.hf):'var(--sky)'}">${fin?m.hf.toFixed(5):'∞'}</div><div class="mut" style="font-size:14px">${fin?(m.hf<1?'Liquidatable now':m.hf<1.1?'At risk of liquidation':m.hf<1.5?'Thin margin':'Healthy'):'No debt'}</div></div>
     <div><div class="scale"><div class="mark" style="left:${fin?hfPos(m.hf):100}%"></div></div>
       <div class="ticks">${[1,1.5,2,3,5].map(t=>`<i style="left:${hfPos(t)}%">${t===5?'5+':t.toFixed(1)}</i>`).join('')}</div></div>
   </div>
@@ -274,7 +275,7 @@ function render(user,results){
     <div class="kpi"><span>Net worth on Aave</span><b>${usd(supd-debt)}</b></div>
     <div class="kpi"><span>Total collateral</span><b>${usd(col)}</b></div>
     <div class="kpi"><span>Total debt</span><b>${usd(debt)}</b></div>
-    <div class="kpi"><span>Lowest health factor</span><b style="color:${low?hfCol(low.hf):'var(--sky)'}">${low?low.hf.toFixed(2):'∞'}</b><span>${low?esc(low.label):'No debt anywhere'}</span></div></div>`:'';
+    <div class="kpi"><span>Lowest health factor</span><b style="color:${low?hfCol(low.hf):'var(--sky)'}">${low?low.hf.toFixed(5):'∞'}</b><span>${low?esc(low.label):'No debt anywhere'}</span></div></div>`:'';
   $('out').innerHTML=(pos.length?pos.map(marketHTML).join(''):`<p>No Aave V3 position found for <code>${esc(user)}</code> on the markets checked.</p>`)
     +(none.length?`<p class="note">No position on: ${none.map(esc).join(', ')}.</p>`:'')
     +(bad.length?`<p class="note err">Could not read: ${bad.map(r=>`${esc(r.label)} (${esc(r.e.message||r.e).slice(0,80)})`).join('; ')}. Try again, or set a custom RPC for that chain under “Markets and RPC endpoints”.</p>`:'');
