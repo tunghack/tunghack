@@ -69,7 +69,8 @@ th:first-child,td:first-child{text-align:left;padding-left:0}
 @media(max-width:600px){.mkp{width:100%;flex-wrap:nowrap}.mkp .ethp{flex:1;text-align:left;padding:10px 12px}.mkp .ethp b{font-size:24px}}
 .ethp{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 16px;text-align:right}
 .ethp span,.ethp small{display:block;font-size:13px;color:var(--mut)}.ethp b{font:800 clamp(26px,4vw,34px)/1.1 "Red Hat Display",sans-serif;white-space:nowrap}
-.auto{display:inline-flex;gap:8px;align-items:center;margin-top:12px;min-height:44px;cursor:pointer}.auto input{width:20px;height:20px}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-top:16px}
+.auto{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}.auto input{width:20px;height:20px}
 .note{font-size:14px;color:var(--mut);margin-top:24px}
 .err{color:#ff9b88}
 a{color:var(--sky)}
@@ -82,7 +83,7 @@ pre,.scroll{overflow-x:auto}
 <body>
 <header class="band top"><div class="wrap">
   <div class="ttl"><div id="mkp" class="mkp" hidden><div class="ethp" id="p-ETH"><span>ETH</span><b></b><small></small></div><div class="ethp" id="p-BTC"><span>BTC</span><b></b><small></small></div></div></div>
-  <label class="auto"><input type="checkbox" id="auto"> Auto-refresh every 15 seconds</label>
+  <div class="ctl"><button class="pri" id="reload" type="button">Reload positions</button><label class="auto"><input type="checkbox" id="auto"> Auto-refresh every 15 seconds</label></div>
   <div id="status" class="mut" role="status" aria-live="polite"></div>
 </div></header>
 <main class="band"><div class="wrap">
@@ -311,7 +312,7 @@ const EVERY=15000;
 let busy=false,cur=null,lastRes={},lastPx={p:{},src:{}},timer=null,nextAt=0;
 async function run(input,silent=false){
   input=input.trim();if(!input||busy)return;
-  busy=true;clearTimeout(timer);
+  busy=true;clearTimeout(timer);$('reload').disabled=true;
   if(!silent)$('status').textContent='Resolving address…';
   try{
     let user;
@@ -343,7 +344,7 @@ async function run(input,silent=false){
     $('status').dataset.base=`${user} · updated ${new Date().toLocaleTimeString()}${stale?` · ${stale} market(s) showing last reading`:''}`;
     $('status').textContent=$('status').dataset.base;
   }catch(e){$('status').dataset.base='';$('status').innerHTML=`<span class="err">${esc(e.shortMessage||e.message||e)}</span>`}
-  finally{busy=false;schedule()}
+  finally{busy=false;$('reload').disabled=false;schedule()}
 }
 function schedule(){
   clearTimeout(timer);nextAt=0;
@@ -355,6 +356,7 @@ $('auto').checked=store.get('auto',true);
 $('auto').addEventListener('change',()=>{store.set('auto',$('auto').checked);if($('auto').checked&&cur)run(cur.input,true);else schedule()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)schedule();else if($('auto').checked&&cur)run(cur.input,true)});
 const start=new URLSearchParams(location.search).get('address')||store.get('last','');
+$('reload').addEventListener('click',()=>{const a=cur?cur.input:start;if(a&&window.ethers)run(a,!!cur)});
 if(start){if(window.ethers)run(start)}
 else $('status').innerHTML='<span class="err">No address. Open this page with ?address=0x… at the end of the link.</span>';
 }
