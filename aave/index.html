@@ -391,7 +391,14 @@ function simCalc(){
     <div class="stats" style="margin:18px 0 0">
       <div><span>Debt after</span><b>${usd(nD)}</b><span>now ${usd(m.debt)}</span></div>
       <div><span>Collateral after</span><b>${usd(nC)}</b><span>now ${usd(m.col)}</span></div>
-      <div><span>Collateral drop to liquidation</span><b>${fin?(nh<=1?'0%':pct(1-1/nh)):'—'}</b><span>now ${m.hf<=1?'0%':pct(1-1/m.hf)}</span>${liqList(m,nh,add>0&&m.eth?[{sym:m.eth.sym,price:m.eth.price}]:[])}</div></div>`;
+      <div><span>Collateral drop to liquidation</span><b>${fin?(nh<=1?'0%':pct(1-1/nh)):'—'}</b><span>now ${m.hf<=1?'0%':pct(1-1/m.hf)}</span></div></div>
+    ${(()=>{const cs=m.held.filter(r=>r.sup>0&&r.u.useAsCollateral&&r.price).map(r=>({sym:r.sym,price:r.price,had:true}));
+      if(add>0&&m.eth&&!cs.some(r=>r.sym===m.eth.sym))cs.push({sym:m.eth.sym,price:m.eth.price,had:false});
+      if(!cs.length)return '';
+      const lp=(pr,h)=>isFinite(h)?usd(pr/h):'No liquidation';
+      return `<h3 style="margin-top:20px">Liquidation price</h3><div class="scroll"><table class="liqt"><thead><tr><th>Asset</th><th>Price now</th><th>Liquidation now</th><th>Liquidation after</th></tr></thead><tbody>
+      ${cs.map(r=>`<tr><td class="sym">${esc(r.sym)}</td><td>${usd(r.price)}</td><td class="mut">${r.had?lp(r.price,m.hf):'—'}</td><td><em style="font-style:normal;font-weight:700;color:${fin?hfCol(nh):'var(--sky)'}">${lp(r.price,nh)}</em></td></tr>`).join('')}
+      </tbody></table></div>`})()}`;
 }
 $('sm').addEventListener('change',simCalc);
 $('su').addEventListener('input',simCalc);$('se').addEventListener('input',simCalc);
