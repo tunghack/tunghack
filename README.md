@@ -70,3 +70,7 @@ Xong! Mỗi phiếu khai bệnh sẽ tự thêm một dòng trong Sheet và gử
 3. Truy cập đường dẫn GitHub Pages cung cấp.
 
 Tệp `.nojekyll` đã có sẵn để GitHub Pages phục vụ file nguyên trạng.
+
+## Aave V3 positions (`aave/`)
+
+`aave/index.html` is a standalone page, separate from the clinic site: enter an Ethereum address or ENS name to see its Aave V3 supplies, borrows and health factor across 20 markets on 17 chains. It reads the chain directly in the browser through public RPCs (no backend, no build step). You can set a custom RPC per chain under "Markets and RPC endpoints". A link like `aave/?address=0x…` loads that address straight away.

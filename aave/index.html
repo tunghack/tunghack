@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Aave V3 Positions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm risk desk; numbers first, no decoration.
+   IDEA: a weather chart for debt; health factor read like a pressure scale.
+   PICTURE: one long colour scale per market, a marker where you stand.
+   COLOUR and TYPE: navy ground in both themes, red to yellow to teal to blue scale; Red Hat Display + Text.
+   LAYOUT: address bar on top, totals, then one panel per market with supplies and borrows side by side. */
+:root{color-scheme:dark;--bg:#0b1433;--panel:#111d47;--line:#22305f;--ink:#e9ecf8;--mut:#9aa5cc;--red:#e8452c;--yel:#f7e463;--teal:#4fc1c6;--blue:#3b4fd8;--sky:#8ea0ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Red Hat Display",system-ui,sans-serif}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 8px;font-weight:800;text-wrap:balance}
+h2{font-size:22px;margin:0;font-weight:700}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.mut{color:var(--mut)}
+.top{background:linear-gradient(90deg,var(--blue),var(--teal) 55%,var(--yel) 80%,var(--red)) bottom/100% 4px no-repeat}
+form{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+input[type=text]{flex:1 1 380px;font:16px "Red Hat Text",monospace;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:#0e1a40;color:var(--ink);min-height:48px}
+button{font:600 16px "Red Hat Text",sans-serif;min-height:48px;padding:0 20px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.pri{background:var(--teal);color:#06122e;border-color:var(--teal)}
+button:disabled{opacity:.55;cursor:progress}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+details{margin-top:14px}summary{cursor:pointer;color:var(--mut);min-height:32px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chips label{display:flex;gap:6px;align-items:center;padding:6px 12px;border:1px solid var(--line);border-radius:99px;font-size:14px;cursor:pointer}
+.rpcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px}
+.rpcs input{width:100%;min-height:40px;font-size:14px;padding:8px 10px}
+#status{min-height:24px;margin-top:12px;font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.kpi{background:var(--panel);padding:16px 18px}
+.kpi b{display:block;font:800 clamp(24px,3vw,32px)/1.1 "Red Hat Display",sans-serif;white-space:nowrap}
+.kpi span{font-size:14px;color:var(--mut)}
+.mkt{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.5vw,28px);margin-top:20px}
+.mh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:baseline}
+.tag{font-size:13px;padding:2px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.hf{display:grid;grid-template-columns:minmax(150px,auto) 1fr;gap:20px 28px;align-items:center;margin:22px 0}
+.hf .big{font-size:clamp(40px,6vw,56px);font-weight:800;line-height:1}
+.scale{position:relative;height:14px;border-radius:7px;background:linear-gradient(90deg,var(--red) 0%,#f39a3b 12%,var(--yel) 30%,var(--teal) 62%,var(--blue) 100%)}
+.mark{position:absolute;top:-9px;width:4px;height:32px;margin-left:-2px;background:#fff;border-radius:2px;box-shadow:0 0 0 2px var(--bg)}
+.ticks{position:relative;height:20px;font-size:13px;color:var(--mut);margin-top:6px}
+.ticks i{position:absolute;font-style:normal;transform:translateX(-50%);white-space:nowrap}.ticks i:first-child{transform:none}.ticks i:last-child{transform:translateX(-100%)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:14px 24px;margin-bottom:22px}
+.stats div span{display:block;font-size:13px;color:var(--mut)}.stats div b{font-size:18px;white-space:nowrap}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+h3{font:700 16px "Red Hat Display",sans-serif;margin:0 0 8px;display:flex;justify-content:space-between;gap:8px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-weight:500;color:var(--mut);font-size:13px;text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+.sym{font-weight:700}.off{color:var(--mut)}.on{color:var(--teal)}
+.empty{color:var(--mut);font-size:15px;padding:10px 0}
+.note{font-size:14px;color:var(--mut);margin-top:24px}
+.err{color:#ff9b88}
+a{color:var(--sky)}
+pre,.scroll{overflow-x:auto}
+@media(max-width:600px){.hf{grid-template-columns:1fr}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.mark{transition:left .8s cubic-bezier(.2,.8,.2,1)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>Aave V3 positions</h1>
+  <p class="mut" style="margin:0;max-width:70ch">Paste a wallet address or ENS name to see its supplies, borrows and health factor on every Aave V3 market. Read straight from the chain through public RPCs; nothing is signed or sent anywhere else.</p>
+  <form id="f" autocomplete="off">
+    <input type="text" id="addr" placeholder="0x… or name.eth" spellcheck="false" aria-label="Wallet address or ENS name">
+    <button class="pri" id="go" type="submit">Load positions</button>
+    <button id="wal" type="button" hidden>Use connected wallet</button>
+  </form>
+  <details><summary>Markets and RPC endpoints</summary>
+    <div class="chips" id="mks"></div>
+    <p class="mut" style="font-size:14px;margin:8px 0">Custom RPC per chain (optional, tried first). Saved in this browser only.</p>
+    <div class="rpcs" id="rpcs"></div>
+  </details>
+  <div id="status" class="mut" role="status" aria-live="polite"></div>
+</div></header>
+<main class="band"><div class="wrap">
+  <div id="sum"></div>
+  <div id="out"><p class="mut">Positions show up here, one panel per market where the wallet has a supply or a borrow.</p></div>
+  <p class="note">Health factor = Σ(collateral × liquidation threshold) ÷ debt. Below 1.0 the position can be liquidated. “Collateral drop to liquidation” assumes debt value stays fixed. Prices are Aave's own oracle prices in USD. APY is the current variable rate, compounded per second.</p>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js" integrity="sha384-6Zl0Pc8zjSz8KvmNeXRvUQgY4ryFb+BwDvKCmLYcBME0joAaru491tQgi9B7zsMM" crossorigin="anonymous"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MC3='0xcA11bde05977b3631167028862bE2a173976CA11';
+const CH={
+  1:{n:'Ethereum',rpc:['https://ethereum-rpc.publicnode.com','https://eth.drpc.org','https://eth.llamarpc.com']},
+  42161:{n:'Arbitrum',rpc:['https://arbitrum-one-rpc.publicnode.com','https://arbitrum.drpc.org','https://arb1.arbitrum.io/rpc']},
+  10:{n:'Optimism',rpc:['https://optimism-rpc.publicnode.com','https://optimism.drpc.org','https://mainnet.optimism.io']},
+  8453:{n:'Base',rpc:['https://base-rpc.publicnode.com','https://base.drpc.org','https://mainnet.base.org']},
+  137:{n:'Polygon',rpc:['https://polygon-bor-rpc.publicnode.com','https://polygon.drpc.org','https://polygon-rpc.com']},
+  43114:{n:'Avalanche',rpc:['https://avalanche-c-chain-rpc.publicnode.com','https://avalanche.drpc.org','https://api.avax.network/ext/bc/C/rpc']},
+  56:{n:'BNB Chain',rpc:['https://bsc-rpc.publicnode.com','https://bsc.drpc.org','https://bsc-dataseed.bnbchain.org']},
+  100:{n:'Gnosis',rpc:['https://gnosis-rpc.publicnode.com','https://gnosis.drpc.org','https://rpc.gnosischain.com']},
+  534352:{n:'Scroll',rpc:['https://scroll-rpc.publicnode.com','https://scroll.drpc.org','https://rpc.scroll.io']},
+  59144:{n:'Linea',rpc:['https://linea-rpc.publicnode.com','https://linea.drpc.org','https://rpc.linea.build']},
+  324:{n:'zkSync',rpc:['https://mainnet.era.zksync.io','https://zksync.drpc.org'],mc:'0xF9cda624FBC7e059355ce98a31693d299FACd963'},
+  146:{n:'Sonic',rpc:['https://sonic-rpc.publicnode.com','https://rpc.soniclabs.com']},
+  42220:{n:'Celo',rpc:['https://forno.celo.org','https://celo.drpc.org']},
+  1088:{n:'Metis',rpc:['https://andromeda.metis.io/?owner=1088','https://metis.drpc.org']},
+  5000:{n:'Mantle',rpc:['https://rpc.mantle.xyz','https://mantle.drpc.org']},
+  1868:{n:'Soneium',rpc:['https://rpc.soneium.org']},
+  9745:{n:'Plasma',rpc:['https://rpc.plasma.to']}
+};
+// [label, chainId, PoolAddressesProvider] — from Aave's official address book (bgd-labs/aave-address-book)
+const MK=[
+  ['Ethereum Core',1,'0x2f39d218133AFaB8F2B819B1066c7E434Ad94E9e'],
+  ['Ethereum Prime',1,'0xcfBf336fe147D643B9Cb705648500e101504B16d'],
+  ['Ethereum EtherFi',1,'0xeBa440B438Ad808101d1c451C1C5322c90BEFCdA'],
+  ['Ethereum Horizon',1,'0x5D39E06b825C1F2B80bf2756a73e28eFAA128ba0'],
+  ['Arbitrum',42161,'0xa97684ead0e402dC232d5A977953DF7ECBaB3CDb'],
+  ['Base',8453,'0xe20fCBdBfFC4Dd138cE8b2E6FBb6CB49777ad64D'],
+  ['Optimism',10,'0xa97684ead0e402dC232d5A977953DF7ECBaB3CDb'],
+  ['Polygon',137,'0xa97684ead0e402dC232d5A977953DF7ECBaB3CDb'],
+  ['Avalanche',43114,'0xa97684ead0e402dC232d5A977953DF7ECBaB3CDb'],
+  ['BNB Chain',56,'0xff75B6da14FfbbfD355Daf7a2731456b3562Ba6D'],
+  ['Gnosis',100,'0x36616cf17557639614c1cdDb356b1B83fc0B2132'],
+  ['Scroll',534352,'0x69850D0B276776781C063771b161bd8894BCdD04'],
+  ['Linea',59144,'0x89502c3731F69DDC95B65753708A07F8Cd0373F4'],
+  ['zkSync',324,'0x2A3948BB219D6B2Fa83D64100006391a96bE6cb7'],
+  ['Sonic',146,'0x5C2e738F6E27bCE0F7558051Bf90605dD6176900'],
+  ['Celo',42220,'0x9F7Cf9417D5251C59fE94fB9147feEe1aAd9Cea5'],
+  ['Metis',1088,'0xB9FABd7500B2C6781c35Dd48d54f81fc2299D7AF'],
+  ['Mantle',5000,'0xba50Cd2A20f6DA35D788639E581bca8d0B5d4D5f'],
+  ['Soneium',1868,'0x82405D1a189bd6cE4667809C35B37fBE136A4c5B'],
+  ['Plasma',9745,'0x061D8e131F26512348ee5FA42e2DF1bA9d6505E9']
+];
+const store={get(k,d){try{const v=localStorage.getItem('aave3:'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('aave3:'+k,JSON.stringify(v))}catch{}}};
+let picked=store.get('markets',MK.map(m=>m[0])), custom=store.get('rpc',{});
+
+$('mks').innerHTML=MK.map((m,i)=>`<label><input type="checkbox" data-i="${i}" ${picked.includes(m[0])?'checked':''}>${esc(m[0])}</label>`).join('');
+$('mks').addEventListener('change',()=>{picked=[...$('mks').querySelectorAll('input:checked')].map(c=>MK[c.dataset.i][0]);store.set('markets',picked)});
+$('rpcs').innerHTML=Object.entries(CH).map(([id,c])=>`<label class="mut" style="font-size:13px">${esc(c.n)}<input type="text" data-c="${id}" value="${esc(custom[id]||'')}" placeholder="${esc(c.rpc[0])}"></label>`).join('');
+$('rpcs').addEventListener('change',e=>{const id=e.target.dataset.c;if(!id)return;const v=e.target.value.trim();if(v)custom[id]=v;else delete custom[id];store.set('rpc',custom);delete good[id]});
+
+if(!window.ethers){$('status').innerHTML='<span class="err">Could not load the ethers library from cdn.jsdelivr.net. Check your connection or content blocker and reload.</span>';$('go').disabled=true;}
+const E=window.ethers||{};
+const I=a=>window.ethers?new E.Interface(a):null;
+const AP=I(['function getPool() view returns (address)','function getPoolDataProvider() view returns (address)','function getPriceOracle() view returns (address)']);
+const POOL=I(['function getUserAccountData(address) view returns (uint256,uint256,uint256,uint256,uint256,uint256)','function getUserEMode(address) view returns (uint256)','function getEModeCategoryLabel(uint8) view returns (string)','function getEModeCategoryData(uint8) view returns (tuple(uint16,uint16,uint16,address,string))']);
+const DP=I(['function getAllReservesTokens() view returns (tuple(string symbol,address tokenAddress)[])','function getUserReserveData(address,address) view returns (uint256 aBal,uint256 stableDebt,uint256 varDebt,uint256,uint256,uint256,uint256,uint40,bool useAsCollateral)','function getReserveConfigurationData(address) view returns (uint256 decimals,uint256 ltv,uint256 lt,uint256,uint256,bool,bool,bool,bool,bool)','function getReserveData(address) view returns (uint256,uint256,uint256,uint256,uint256,uint256 liquidityRate,uint256 variableBorrowRate,uint256 stableBorrowRate,uint256,uint256,uint256,uint40)']);
+const OR=I(['function getAssetsPrices(address[]) view returns (uint256[])','function BASE_CURRENCY_UNIT() view returns (uint256)']);
+const MCI=I(['function aggregate3(tuple(address target,bool allowFailure,bytes callData)[]) payable returns (tuple(bool success,bytes returnData)[])']);
+
+// ---- RPC with fallback across endpoints ----
+const good={};let rid=0;
+async function rpc(chain,method,params){
+  const list=[custom[chain],...CH[chain].rpc].filter(Boolean);
+  const order=good[chain]?[good[chain],...list.filter(u=>u!==good[chain])]:list;
+  let last;
+  for(const url of order){
+    const ac=new AbortController(),t=setTimeout(()=>ac.abort(),20000);
+    try{
+      const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:++rid,method,params}),signal:ac.signal});
+      const j=await r.json();
+      if(j.error){const e=new Error(j.error.message||'RPC error');e.rpc=true;throw e}
+      good[chain]=url;return j.result;
+    }catch(e){last=e;if(e.rpc&&method==='eth_call'&&/revert/i.test(e.message))throw e}
+    finally{clearTimeout(t)}
+  }
+  throw last&&last.rpc?last:new Error('RPC unreachable'+(last?' ('+last.message+')':''));
+}
+const call=(chain,to,data)=>rpc(chain,'eth_call',[{to,data},'latest']);
+// Batch calls through Multicall3; fall back to single calls if the chain lacks it.
+async function multi(chain,calls){
+  const out=[];
+  for(let i=0;i<calls.length;i+=90){
+    const part=calls.slice(i,i+90);
+    try{
+      const raw=await call(chain,CH[chain].mc||MC3,MCI.encodeFunctionData('aggregate3',[part.map(c=>[c[0],true,c[1]])]));
+      MCI.decodeFunctionResult('aggregate3',raw)[0].forEach(r=>out.push(r[0]?r[1]:null));
+    }catch(e){
+      if(/RPC unreachable/.test(e.message))throw e;
+      for(const c of part)out.push(await call(chain,c[0],c[1]).catch(()=>null));
+    }
+  }
+  return out;
+}
+const dec=(ifc,fn,d)=>{if(!d||d==='0x')return null;try{return ifc.decodeFunctionResult(fn,d)}catch{return null}};
+const enc=(ifc,fn,args=[])=>ifc.encodeFunctionData(fn,args);
+
+// ---- formatting ----
+const num=(v,d)=>Number(E.formatUnits(v,d));
+const usd=n=>n>0&&n<0.01?'<$0.01':n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:n>=1e6?0:2});
+const amt=n=>n===0?'0':n>=1000?n.toLocaleString('en-US',{maximumFractionDigits:2}):n>=1?n.toLocaleString('en-US',{maximumFractionDigits:4}):n.toLocaleString('en-US',{maximumSignificantDigits:5});
+const pct=(n,d=2)=>(n*100).toLocaleString('en-US',{maximumFractionDigits:d})+'%';
+const apy=r=>{const apr=Number(r)/1e27;return Math.pow(1+apr/31536000,31536000)-1};
+const hfCol=h=>h<1.1?'var(--red)':h<1.5?'#f39a3b':h<2?'var(--yel)':h<3?'var(--teal)':'var(--sky)';
+const hfPos=h=>Math.max(0,Math.min(1,Math.log(Math.max(h,1))/Math.log(5)))*100; // 1 → 0%, 5 → 100%, log scale
+
+// ---- one market ----
+async function loadMarket([label,chain,prov],user){
+  const [p,d,o]=await multi(chain,[[prov,enc(AP,'getPool')],[prov,enc(AP,'getPoolDataProvider')],[prov,enc(AP,'getPriceOracle')]]);
+  const pool=dec(AP,'getPool',p)?.[0],dp=dec(AP,'getPoolDataProvider',d)?.[0],orc=dec(AP,'getPriceOracle',o)?.[0];
+  if(!pool||!dp||!orc)throw new Error('market contracts not found');
+  const [a,em,tk,bu]=await multi(chain,[[pool,enc(POOL,'getUserAccountData',[user])],[pool,enc(POOL,'getUserEMode',[user])],[dp,enc(DP,'getAllReservesTokens')],[orc,enc(OR,'BASE_CURRENCY_UNIT')]]);
+  const acc=dec(POOL,'getUserAccountData',a);if(!acc)throw new Error('account data unavailable');
+  const [col,debt,avail,lt,ltv,hf]=acc;
+  if(col===0n&&debt===0n)return{label,chain,empty:true};
+  const tokens=dec(DP,'getAllReservesTokens',tk)?.[0]||[];
+  const base=dec(OR,'BASE_CURRENCY_UNIT',bu)?.[0]||10n**8n, bd=base.toString().length-1;
+  const ur=await multi(chain,tokens.map(t=>[dp,enc(DP,'getUserReserveData',[t.tokenAddress,user])]));
+  const held=tokens.map((t,i)=>({sym:t.symbol,addr:t.tokenAddress,u:dec(DP,'getUserReserveData',ur[i])})).filter(r=>r.u&&(r.u.aBal>0n||r.u.varDebt>0n||r.u.stableDebt>0n));
+  const emId=dec(POOL,'getUserEMode',em)?.[0]||0n;
+  const q=[[orc,enc(OR,'getAssetsPrices',[held.map(r=>r.addr)])]];
+  held.forEach(r=>q.push([dp,enc(DP,'getReserveConfigurationData',[r.addr])],[dp,enc(DP,'getReserveData',[r.addr])]));
+  if(emId>0n)q.push([pool,enc(POOL,'getEModeCategoryLabel',[emId])],[pool,enc(POOL,'getEModeCategoryData',[emId])]);
+  const res=await multi(chain,q);
+  const prices=dec(OR,'getAssetsPrices',res[0])?.[0]||[];
+  held.forEach((r,i)=>{
+    const cfg=dec(DP,'getReserveConfigurationData',res[1+2*i]),rd=dec(DP,'getReserveData',res[2+2*i]);
+    r.dec=cfg?Number(cfg.decimals):18;r.ltv=cfg?Number(cfg.ltv)/1e4:null;r.lt=cfg?Number(cfg.lt)/1e4:null;
+    r.price=prices[i]!=null?num(prices[i],bd):null;
+    r.sup=num(r.u.aBal,r.dec);r.vd=num(r.u.varDebt,r.dec);r.sd=num(r.u.stableDebt,r.dec);
+    r.supApy=rd?apy(rd.liquidityRate):null;r.borApy=rd?apy(rd.variableBorrowRate):null;
+  });
+  let emLabel='';
+  if(emId>0n){const n=res.length;emLabel=dec(POOL,'getEModeCategoryLabel',res[n-2])?.[0]||dec(POOL,'getEModeCategoryData',res[n-1])?.[0]?.[4]||('category '+emId)}
+  const supUsd=held.reduce((s,r)=>s+r.sup*(r.price||0),0);
+  return{label,chain,supUsd,col:num(col,bd),debt:num(debt,bd),avail:num(avail,bd),lt:Number(lt)/1e4,ltv:Number(ltv)/1e4,hf:debt===0n?Infinity:num(hf,18),emLabel,held};
+}
+
+// ---- rendering ----
+function marketHTML(m){
+  const sup=m.held.filter(r=>r.sup>0).sort((a,b)=>b.sup*(b.price||0)-a.sup*(a.price||0));
+  const bor=m.held.filter(r=>r.vd+r.sd>0).sort((a,b)=>(b.vd+b.sd)*(b.price||0)-(a.vd+a.sd)*(a.price||0));
+  const v=(n,p)=>p==null?'—':usd(n*p);
+  const fin=isFinite(m.hf),used=m.col*m.ltv>0?m.debt/(m.col*m.ltv):0;
+  const earn=sup.reduce((s,r)=>s+r.sup*(r.price||0)*(r.supApy||0),0)-bor.reduce((s,r)=>s+(r.vd+r.sd)*(r.price||0)*(r.borApy||0),0);
+  const net=m.supUsd-m.debt;
+  return `<section class="mkt">
+  <div class="mh"><h2>${esc(m.label)}</h2><div style="display:flex;gap:8px;flex-wrap:wrap">${m.emLabel?`<span class="tag">E-Mode: ${esc(m.emLabel)}</span>`:''}<span class="tag">${esc(CH[m.chain].n)}</span></div></div>
+  <div class="hf">
+    <div><div class="mut" style="font-size:14px">Health factor</div><div class="big" style="color:${fin?hfCol(m.hf):'var(--sky)'}">${fin?m.hf.toFixed(2):'∞'}</div><div class="mut" style="font-size:14px">${fin?(m.hf<1?'Liquidatable now':m.hf<1.1?'At risk of liquidation':m.hf<1.5?'Thin margin':'Healthy'):'No debt'}</div></div>
+    <div><div class="scale"><div class="mark" style="left:${fin?hfPos(m.hf):100}%"></div></div>
+      <div class="ticks">${[1,1.5,2,3,5].map(t=>`<i style="left:${hfPos(t)}%">${t===5?'5+':t.toFixed(1)}</i>`).join('')}</div></div>
+  </div>
+  <div class="stats">
+    <div><span>Collateral</span><b>${usd(m.col)}</b></div>
+    <div><span>Debt</span><b>${usd(m.debt)}</b></div>
+    <div><span>Net worth</span><b>${usd(net)}</b></div>
+    <div><span>Available to borrow</span><b>${usd(m.avail)}</b></div>
+    <div><span>Borrow power used</span><b>${pct(used,1)}</b></div>
+    <div><span>Max LTV · Liq. threshold</span><b>${pct(m.ltv,1)} · ${pct(m.lt,1)}</b></div>
+    <div><span>Collateral drop to liquidation</span><b>${fin?(m.hf<=1?'0%':pct(1-1/m.hf,1)):'—'}</b></div>
+    <div><span>Net yearly interest (est.)</span><b style="color:${earn>=0?'var(--teal)':'#ff9b88'}">${earn>=0?'+':'−'}${usd(Math.abs(earn))}</b></div>
+  </div>
+  <div class="cols">
+    <div><h3>Supplied <span class="mut">${usd(sup.reduce((s,r)=>s+r.sup*(r.price||0),0))}</span></h3>
+    ${sup.length?`<table class="stack"><thead><tr><th>Asset</th><th>Balance</th><th>Value</th><th>APY</th><th>Collateral</th></tr></thead><tbody>${sup.map(r=>`<tr><td class="sym">${esc(r.sym)}</td><td>${amt(r.sup)}</td><td>${v(r.sup,r.price)}</td><td>${r.supApy==null?'—':pct(r.supApy)}</td><td class="${r.u.useAsCollateral?'on':'off'}">${r.u.useAsCollateral?'Yes':'No'}${r.u.useAsCollateral&&r.lt!=null?` <span class="mut">(LT ${pct(r.lt,1)})</span>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing supplied.</p>'}</div>
+    <div><h3>Borrowed <span class="mut">${usd(bor.reduce((s,r)=>s+(r.vd+r.sd)*(r.price||0),0))}</span></h3>
+    ${bor.length?`<table class="stack"><thead><tr><th>Asset</th><th>Debt</th><th>Value</th><th>APY</th><th>Rate</th></tr></thead><tbody>${bor.map(r=>`<tr><td class="sym">${esc(r.sym)}</td><td>${amt(r.vd+r.sd)}</td><td>${v(r.vd+r.sd,r.price)}</td><td>${r.borApy==null?'—':pct(r.borApy)}</td><td>${r.sd>0?(r.vd>0?'Mixed':'Stable'):'Variable'}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing borrowed.</p>'}</div>
+  </div></section>`;
+}
+function render(user,results){
+  const pos=results.filter(r=>r.ok&&!r.v.empty).map(r=>r.v).sort((a,b)=>(b.col+b.debt)-(a.col+a.debt));
+  const none=results.filter(r=>r.ok&&r.v.empty).map(r=>r.v.label);
+  const bad=results.filter(r=>!r.ok);
+  const col=pos.reduce((s,m)=>s+m.col,0),supd=pos.reduce((s,m)=>s+m.supUsd,0),debt=pos.reduce((s,m)=>s+m.debt,0);
+  const withDebt=pos.filter(m=>isFinite(m.hf)),low=withDebt.sort((a,b)=>a.hf-b.hf)[0];
+  $('sum').innerHTML=pos.length?`<div class="kpis">
+    <div class="kpi"><span>Net worth on Aave</span><b>${usd(supd-debt)}</b></div>
+    <div class="kpi"><span>Total collateral</span><b>${usd(col)}</b></div>
+    <div class="kpi"><span>Total debt</span><b>${usd(debt)}</b></div>
+    <div class="kpi"><span>Lowest health factor</span><b style="color:${low?hfCol(low.hf):'var(--sky)'}">${low?low.hf.toFixed(2):'∞'}</b><span>${low?esc(low.label):'No debt anywhere'}</span></div></div>`:'';
+  $('out').innerHTML=(pos.length?pos.map(marketHTML).join(''):`<p>No Aave V3 position found for <code>${esc(user)}</code> on the markets checked.</p>`)
+    +(none.length?`<p class="note">No position on: ${none.map(esc).join(', ')}.</p>`:'')
+    +(bad.length?`<p class="note err">Could not read: ${bad.map(r=>`${esc(r.label)} (${esc(r.e.message||r.e).slice(0,80)})`).join('; ')}. Try again, or set a custom RPC for that chain under “Markets and RPC endpoints”.</p>`:'');
+}
+
+// ---- controls ----
+async function run(input){
+  input=input.trim();if(!input)return;
+  const go=$('go');go.disabled=true;$('status').textContent='Resolving address…';
+  try{
+    let user;
+    if(/\.eth$/i.test(input)){
+      const prov=new E.JsonRpcProvider(custom[1]||CH[1].rpc[0],1,{staticNetwork:true});
+      user=await prov.resolveName(input);if(!user)throw new Error('ENS name not found: '+input);
+    }else if(E.isAddress(input.toLowerCase()))user=E.getAddress(input.toLowerCase());
+    else throw new Error('That does not look like an Ethereum address (0x followed by 40 hex characters) or an ENS name.');
+    store.set('last',input);
+    const u=new URL(location.href);u.searchParams.set('address',input);history.replaceState(null,'',u);
+    const mks=MK.filter(m=>picked.includes(m[0]));
+    if(!mks.length)throw new Error('No markets selected. Open “Markets and RPC endpoints” and tick at least one.');
+    let done=0;$('sum').innerHTML='';$('out').innerHTML='';
+    const tick=()=>$('status').textContent=`Reading ${mks.length} markets for ${user.slice(0,6)}…${user.slice(-4)} · ${done}/${mks.length} done`;tick();
+    const results=await Promise.all(mks.map(m=>loadMarket(m,user).then(v=>({ok:true,v}),e=>({ok:false,label:m[0],e})).finally(()=>{done++;tick()})));
+    render(user,results);
+    $('status').textContent=`${user} · updated ${new Date().toLocaleTimeString()}`;
+  }catch(e){$('status').innerHTML=`<span class="err">${esc(e.shortMessage||e.message||e)}</span>`}
+  finally{go.disabled=!window.ethers}
+}
+$('f').addEventListener('submit',e=>{e.preventDefault();run($('addr').value)});
+if(window.ethereum){$('wal').hidden=false;$('wal').addEventListener('click',async()=>{try{const [a]=await window.ethereum.request({method:'eth_requestAccounts'});if(a){$('addr').value=a;run(a)}}catch(e){$('status').innerHTML=`<span class="err">${esc(e.message||e)}</span>`}})}
+const start=new URLSearchParams(location.search).get('address')||store.get('last','');
+if(start){$('addr').value=start;if(window.ethers)run(start)}
+}
+</script>
+</body>
+</html>
