@@ -82,11 +82,6 @@ pre,.scroll{overflow-x:auto}
 <body>
 <header class="band top"><div class="wrap">
   <div class="ttl"><div id="mkp" class="mkp" hidden><div class="ethp" id="p-ETH"><span>ETH</span><b></b><small></small></div><div class="ethp" id="p-BTC"><span>BTC</span><b></b><small></small></div></div></div>
-  <form id="f" autocomplete="off">
-    <input type="text" id="addr" placeholder="0x… or name.eth" spellcheck="false" aria-label="Wallet address or ENS name">
-    <button class="pri" id="go" type="submit">Load positions</button>
-    <button id="wal" type="button" hidden>Use connected wallet</button>
-  </form>
   <label class="auto"><input type="checkbox" id="auto"> Auto-refresh every 15 seconds</label>
   <div id="status" class="mut" role="status" aria-live="polite"></div>
 </div></header>
@@ -159,7 +154,7 @@ const store={get(k,d){try{const v=localStorage.getItem('aave3:'+k);return v==nul
 const picked=MK.map(m=>m[0]), custom={};
 
 
-if(!window.ethers){$('status').innerHTML='<span class="err">Could not load the ethers library from cdn.jsdelivr.net. Check your connection or content blocker and reload.</span>';$('go').disabled=true;}
+if(!window.ethers){$('status').innerHTML='<span class="err">Could not load the ethers library from cdn.jsdelivr.net. Check your connection or content blocker and reload.</span>';}
 const E=window.ethers||{};
 const I=a=>window.ethers?new E.Interface(a):null;
 const AP=I(['function getPool() view returns (address)','function getPoolDataProvider() view returns (address)','function getPriceOracle() view returns (address)']);
@@ -317,7 +312,6 @@ let busy=false,cur=null,lastRes={},lastPx={p:{},src:{}},timer=null,nextAt=0;
 async function run(input,silent=false){
   input=input.trim();if(!input||busy)return;
   busy=true;clearTimeout(timer);
-  const go=$('go');go.disabled=true;
   if(!silent)$('status').textContent='Resolving address…';
   try{
     let user;
@@ -349,7 +343,7 @@ async function run(input,silent=false){
     $('status').dataset.base=`${user} · updated ${new Date().toLocaleTimeString()}${stale?` · ${stale} market(s) showing last reading`:''}`;
     $('status').textContent=$('status').dataset.base;
   }catch(e){$('status').dataset.base='';$('status').innerHTML=`<span class="err">${esc(e.shortMessage||e.message||e)}</span>`}
-  finally{busy=false;go.disabled=!window.ethers;schedule()}
+  finally{busy=false;schedule()}
 }
 function schedule(){
   clearTimeout(timer);nextAt=0;
@@ -360,10 +354,9 @@ setInterval(()=>{const b=$('status').dataset.base;if(b&&nextAt&&!busy)$('status'
 $('auto').checked=store.get('auto',true);
 $('auto').addEventListener('change',()=>{store.set('auto',$('auto').checked);if($('auto').checked&&cur)run(cur.input,true);else schedule()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)schedule();else if($('auto').checked&&cur)run(cur.input,true)});
-$('f').addEventListener('submit',e=>{e.preventDefault();run($('addr').value)});
-if(window.ethereum){$('wal').hidden=false;$('wal').addEventListener('click',async()=>{try{const [a]=await window.ethereum.request({method:'eth_requestAccounts'});if(a){$('addr').value=a;run(a)}}catch(e){$('status').innerHTML=`<span class="err">${esc(e.message||e)}</span>`}})}
 const start=new URLSearchParams(location.search).get('address')||store.get('last','');
-if(start){$('addr').value=start;if(window.ethers)run(start)}
+if(start){if(window.ethers)run(start)}
+else $('status').innerHTML='<span class="err">No address. Open this page with ?address=0x… at the end of the link.</span>';
 }
 </script>
 </body>
