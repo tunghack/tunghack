@@ -71,6 +71,14 @@ th:first-child,td:first-child{text-align:left;padding-left:0}
 .ethp span,.ethp small{display:block;font-size:13px;color:var(--mut)}.ethp b{font:800 clamp(26px,4vw,34px)/1.1 "Red Hat Display",sans-serif;white-space:nowrap}
 .ctl{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-top:16px}
 .auto{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}.auto input{width:20px;height:20px}
+.sim{margin:0 0 20px}
+.simin{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px 24px;margin:12px 0 18px}
+.simin label{display:block;font-size:14px;color:var(--mut);margin-bottom:6px}
+.simin input,.simin select{width:100%;font:16px "Red Hat Text",sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0e1a40;color:var(--ink);min-height:48px}
+.simin input:disabled{opacity:.5}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}.quick button{min-height:40px;padding:0 14px;font-size:14px}
+.simin small{display:block;font-size:13px}
+.ghost{position:absolute;top:-6px;width:4px;height:26px;margin-left:-2px;background:rgba(255,255,255,.35);border-radius:2px}
 .note{font-size:14px;color:var(--mut);margin-top:24px}
 .err{color:#ff9b88}
 a{color:var(--sky)}
@@ -87,6 +95,19 @@ pre,.scroll{overflow-x:auto}
   <div id="status" class="mut" role="status" aria-live="polite"></div>
 </div></header>
 <main class="band"><div class="wrap">
+  <div id="hero"></div>
+  <section class="mkt sim" id="sim" hidden>
+    <h3>What if</h3>
+    <div class="simin">
+      <div id="smw"><label for="sm">Market</label><select id="sm"></select></div>
+      <div><label for="su">Repay USDT</label><input id="su" type="text" inputmode="decimal" placeholder="0" autocomplete="off">
+        <div class="quick" id="suq"><button type="button" data-p="0.25">25%</button><button type="button" data-p="0.5">50%</button><button type="button" data-p="1">100%</button></div><small id="sui" class="mut"></small></div>
+      <div><label for="se">Add ETH as collateral</label><input id="se" type="text" inputmode="decimal" placeholder="0" autocomplete="off">
+        <div class="quick" id="seq"><button type="button" data-v="0.5">0.5</button><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="5">5</button></div><small id="sei" class="mut"></small></div>
+    </div>
+    <div id="so"></div>
+    <button type="button" id="sclr" style="margin-top:14px">Clear</button>
+  </section>
   <div id="sum"></div>
   <div id="out"><p class="mut">Positions show up here, one panel per market where the wallet has a supply or a borrow.</p></div>
   <p class="note">Health factor = Σ(collateral × liquidation threshold) ÷ debt. Below 1.0 the position can be liquidated. “Collateral drop to liquidation” assumes debt value stays fixed. Prices are Aave's own oracle prices in USD. APY is the current variable rate, compounded per second.</p>
@@ -159,7 +180,7 @@ if(!window.ethers){$('status').innerHTML='<span class="err">Could not load the e
 const E=window.ethers||{};
 const I=a=>window.ethers?new E.Interface(a):null;
 const AP=I(['function getPool() view returns (address)','function getPoolDataProvider() view returns (address)','function getPriceOracle() view returns (address)']);
-const POOL=I(['function getUserAccountData(address) view returns (uint256,uint256,uint256,uint256,uint256,uint256)','function getUserEMode(address) view returns (uint256)','function getEModeCategoryLabel(uint8) view returns (string)','function getEModeCategoryData(uint8) view returns (tuple(uint16,uint16,uint16,address,string))']);
+const POOL=I(['function getUserAccountData(address) view returns (uint256,uint256,uint256,uint256,uint256,uint256)','function getUserEMode(address) view returns (uint256)','function getEModeCategoryLabel(uint8) view returns (string)','function getEModeCategoryData(uint8) view returns (tuple(uint16,uint16,uint16,address,string))','function getEModeCategoryCollateralConfig(uint8) view returns (tuple(uint16,uint16,uint16))','function getEModeCategoryCollateralBitmap(uint8) view returns (uint128)','function getReserveData(address) view returns (tuple(uint256,uint128,uint128,uint128,uint128,uint128,uint40,uint16,address,address,address,address,uint128,uint128,uint128))']);
 const DP=I(['function getAllReservesTokens() view returns (tuple(string symbol,address tokenAddress)[])','function getUserReserveData(address,address) view returns (uint256 aBal,uint256 stableDebt,uint256 varDebt,uint256,uint256,uint256,uint256,uint40,bool useAsCollateral)','function getReserveConfigurationData(address) view returns (uint256 decimals,uint256 ltv,uint256 lt,uint256,uint256,bool,bool,bool,bool,bool)','function getReserveData(address) view returns (uint256,uint256,uint256,uint256,uint256,uint256 liquidityRate,uint256 variableBorrowRate,uint256 stableBorrowRate,uint256,uint256,uint256,uint40)']);
 const OR=I(['function getAssetsPrices(address[]) view returns (uint256[])','function BASE_CURRENCY_UNIT() view returns (uint256)']);
 const MCI=I(['function aggregate3(tuple(address target,bool allowFailure,bytes callData)[]) payable returns (tuple(bool success,bytes returnData)[])']);
@@ -241,7 +262,21 @@ async function loadMarket([label,chain,prov],user){
   let emLabel='';
   if(emId>0n){const n=res.length;emLabel=dec(POOL,'getEModeCategoryLabel',res[n-2])?.[0]||dec(POOL,'getEModeCategoryData',res[n-1])?.[0]?.[4]||('category '+emId)}
   const supUsd=held.reduce((s,r)=>s+r.sup*(r.price||0),0);
-  return{label,chain,supUsd,col:num(col,bd),debt:num(debt,bd),avail:num(avail,bd),lt:Number(lt)/1e4,ltv:Number(ltv)/1e4,hf:debt===0n?Infinity:num(hf,18),emLabel,held};
+  // What-if tool: WETH oracle price and the liquidation threshold new ETH collateral would get (E-Mode aware).
+  let eth=null;const wt=tokens.find(t=>['WETH','WETH.e','ETH'].includes(t.symbol));
+  if(wt&&debt>0n){
+    const e=[[orc,enc(OR,'getAssetsPrices',[[wt.tokenAddress]])],[dp,enc(DP,'getReserveConfigurationData',[wt.tokenAddress])]];
+    if(emId>0n)e.push([pool,enc(POOL,'getEModeCategoryCollateralConfig',[emId])],[pool,enc(POOL,'getEModeCategoryCollateralBitmap',[emId])],[pool,enc(POOL,'getReserveData',[wt.tokenAddress])]);
+    const er=await multi(chain,e);
+    const pr=dec(OR,'getAssetsPrices',er[0])?.[0]?.[0],cf=dec(DP,'getReserveConfigurationData',er[1]);
+    if(pr!=null&&cf){
+      let elt=Number(cf.lt)/1e4,emode=false;
+      if(emId>0n){const cc=dec(POOL,'getEModeCategoryCollateralConfig',er[2])?.[0],bm=dec(POOL,'getEModeCategoryCollateralBitmap',er[3])?.[0],rd=dec(POOL,'getReserveData',er[4])?.[0];
+        if(cc&&bm!=null&&rd&&((bm>>BigInt(rd[7]))&1n)){elt=Number(cc[1])/1e4;emode=true}}
+      eth={sym:wt.symbol,price:num(pr,bd),lt:elt,emode};
+    }
+  }
+  return{label,chain,supUsd,eth,col:num(col,bd),debt:num(debt,bd),avail:num(avail,bd),lt:Number(lt)/1e4,ltv:Number(ltv)/1e4,hf:debt===0n?Infinity:num(hf,18),emLabel,held};
 }
 
 // ---- rendering ----
@@ -286,14 +321,14 @@ function render(user,results,px){
   const rows=Object.entries(LOANS).map(([k,q])=>({k,q,pr:px.p[k],src:px.src[k]}));
   const owed=rows.reduce((s,r)=>s+(r.pr?r.q*r.pr:0),0),miss=rows.filter(r=>!r.pr).map(r=>r.k);
   const aave=supd-debt,mine=aave-FIXED-owed;
-  $('sum').innerHTML=`<section class="hero"><div class="hf">
+  $('hero').innerHTML=`<section class="hero"><div class="hf">
     <div><div class="mut" style="font-size:14px">Health factor${pos.length>1&&low?' · lowest, '+esc(low.label):''}</div>
       <div class="big" style="color:${fin?hfCol(hf):'var(--sky)'}">${fin?hf.toFixed(5):'∞'}</div>
       <div class="mut" style="font-size:14px">${fin?(hf<1?'Liquidatable now':hf<1.1?'At risk of liquidation':hf<1.5?'Thin margin':'Healthy'):'No debt'}</div></div>
     <div><div class="scale"><div class="mark" style="left:${fin?hfPos(hf):100}%"></div></div>
       <div class="ticks">${[1,1.5,2,3,5].map(t=>`<i style="left:${hfPos(t)}%">${t===5?'5+':t.toFixed(1)}</i>`).join('')}</div></div>
-  </div></section>
-  <div class="kpis">
+  </div></section>`;
+  $('sum').innerHTML=`<div class="kpis">
     <div class="kpi me"><span>My net worth</span><b style="color:${mine>=0?'var(--teal)':'#ff9b88'}">${mine<0?'−':''}${usd(Math.abs(mine))}</b><span>Aave − $200,000 − coins owed${miss.length?' · missing prices: '+miss.join(', '):''}</span></div>
     <div class="kpi"><span>Net worth on Aave</span><b>${usd(aave)}</b><span>Collateral ${usd(col)} · debt ${usd(debt)}</span></div>
     <div class="kpi"><span>Fixed deduction</span><b>−${usd(FIXED)}</b></div>
@@ -304,8 +339,57 @@ function render(user,results,px){
     </tbody></table></div></section>`;
   $('out').innerHTML=(pos.length?pos.map(marketHTML).join(''):`<p>No Aave V3 position found for <code>${esc(user)}</code> on the markets checked.</p>`)
     +(none.length?`<p class="note">No position on: ${none.map(esc).join(', ')}.</p>`:'')
-    +(bad.length?`<p class="note err">Could not read: ${bad.map(r=>`${esc(r.label)} (${esc(r.e.message||r.e).slice(0,80)})`).join('; ')}. It will be retried on the next refresh.</p>`:'');
+    +'';simSetup(pos);
+  $('out').innerHTML+=(bad.length?`<p class="note err">Could not read: ${bad.map(r=>`${esc(r.label)} (${esc(r.e.message||r.e).slice(0,80)})`).join('; ')}. It will be retried on the next refresh.</p>`:'');
 }
+
+// ---- what-if: repay USDT / add ETH ----
+const USDT=['USDT','USDT0','USD₮0','USD₮','USDt'];
+let simMk=[];
+// Accepts 1000.5, 1,000.5, 1.000,5 and 1000,5.
+const pnum=v=>{let t=String(v).replace(/\s/g,'');const c=t.lastIndexOf(','),d=t.lastIndexOf('.');
+  if(c>-1&&d>-1)t=c>d?t.replace(/\./g,'').replace(',','.'):t.replace(/,/g,'');
+  else if(c>-1)t=t.split(',').length>2?t.replace(/,/g,''):t.replace(',','.');
+  else if(t.split('.').length>2)t=t.replace(/\./g,'');
+  const n=parseFloat(t);return isFinite(n)&&n>0?n:0};
+function simSetup(pos){
+  simMk=pos.filter(m=>isFinite(m.hf));
+  $('sim').hidden=!simMk.length;if(!simMk.length)return;
+  const sel=$('sm'),cur=sel.value,labs=simMk.map(m=>m.label);
+  if([...sel.options].map(o=>o.value).join('|')!==labs.join('|')){
+    sel.innerHTML=simMk.map(m=>`<option>${esc(m.label)}</option>`).join('');
+    const low=[...simMk].sort((a,b)=>a.hf-b.hf)[0];sel.value=labs.includes(cur)?cur:low.label;
+  }
+  $('smw').hidden=simMk.length<2;
+  simCalc();
+}
+function simCalc(){
+  const m=simMk.find(x=>x.label===$('sm').value)||simMk[0];if(!m)return;
+  const u=m.held.find(r=>USDT.includes(r.sym)&&r.vd+r.sd>0),ud=u?u.vd+u.sd:0;
+  $('su').disabled=!u;$('suq').hidden=!u;$('se').disabled=!m.eth;$('seq').hidden=!m.eth;
+  let rep=u?pnum($('su').value):0;const capped=rep>ud;if(capped)rep=ud;
+  const add=m.eth?pnum($('se').value):0;
+  $('sui').textContent=u?`Your ${u.sym} debt: ${amt(ud)}${capped?' · capped at this amount':''}`:'No USDT debt in this market';
+  $('sei').textContent=m.eth?`${m.eth.sym} price ${usd(m.eth.price)} · liquidation threshold ${pct(m.eth.lt)}${m.eth.emode?' (E-Mode)':''}`:'ETH is not available in this market';
+  const repUsd=rep*(u?.price||1),addUsd=add*(m.eth?.price||0);
+  const nD=Math.max(0,m.debt-repUsd),nC=m.col+addUsd,nW=m.col*m.lt+addUsd*(m.eth?.lt||0);
+  const nh=nD<1e-6?Infinity:nW/nD,fin=isFinite(nh),d=fin?nh-m.hf:null;
+  $('so').innerHTML=`<div class="hf" style="margin:0">
+    <div><div class="mut" style="font-size:14px">New health factor</div>
+      <div class="big" style="color:${fin?hfCol(nh):'var(--sky)'}">${fin?nh.toFixed(5):'∞'}</div>
+      <div class="mut" style="font-size:14px">${fin?`now ${m.hf.toFixed(5)} · ${d>=0?'+':'−'}${Math.abs(d).toFixed(5)}`:'Debt fully repaid'}</div></div>
+    <div><div class="scale"><div class="ghost" style="left:${hfPos(m.hf)}%"></div><div class="mark" style="left:${fin?hfPos(nh):100}%"></div></div>
+      <div class="ticks">${[1,1.5,2,3,5].map(t=>`<i style="left:${hfPos(t)}%">${t===5?'5+':t.toFixed(1)}</i>`).join('')}</div></div></div>
+    <div class="stats" style="margin:18px 0 0">
+      <div><span>Debt after</span><b>${usd(nD)}</b><span>now ${usd(m.debt)}</span></div>
+      <div><span>Collateral after</span><b>${usd(nC)}</b><span>now ${usd(m.col)}</span></div>
+      <div><span>Collateral drop to liquidation</span><b>${fin?(nh<=1?'0%':pct(1-1/nh)):'—'}</b><span>now ${m.hf<=1?'0%':pct(1-1/m.hf)}</span></div></div>`;
+}
+$('sm').addEventListener('change',simCalc);
+$('su').addEventListener('input',simCalc);$('se').addEventListener('input',simCalc);
+$('suq').addEventListener('click',e=>{const p=e.target.dataset.p;if(!p)return;const m=simMk.find(x=>x.label===$('sm').value)||simMk[0];const u=m&&m.held.find(r=>USDT.includes(r.sym)&&r.vd+r.sd>0);if(u){$('su').value=Math.floor((u.vd+u.sd)*p*1e6)/1e6;simCalc()}});
+$('seq').addEventListener('click',e=>{const v=e.target.dataset.v;if(!v)return;$('se').value=v;simCalc()});
+$('sclr').addEventListener('click',()=>{$('su').value='';$('se').value='';simCalc()});
 
 // ---- controls ----
 const EVERY=15000;
@@ -328,7 +412,7 @@ async function run(input,silent=false){
     const u=new URL(location.href);u.searchParams.set('address',input);history.replaceState(null,'',u);
     const mks=MK.filter(m=>picked.includes(m[0]));
     let done=0;
-    if(!silent){$('sum').innerHTML='';$('out').innerHTML=''}
+    if(!silent){$('hero').innerHTML='';$('sum').innerHTML='';$('out').innerHTML='';$('sim').hidden=true}
     const tick=()=>{if(!silent)$('status').textContent=`Reading ${mks.length} markets for ${user.slice(0,6)}…${user.slice(-4)} · ${done}/${mks.length} done`};tick();
     if(silent)$('status').textContent=`${user} · refreshing…`;
     const pxP=getPrices();
