@@ -59,6 +59,11 @@ td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-sp
 th:first-child,td:first-child{text-align:left;padding-left:0}
 .sym{font-weight:700}.off{color:var(--mut)}.on{color:var(--teal)}
 .empty{color:var(--mut);font-size:15px;padding:10px 0}
+
+.hero{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,3vw,32px);margin-bottom:20px}
+.hero .hf{margin:0}.hero .big{font-size:clamp(56px,11vw,92px)}
+.kpi.me{background:#16255a}.kpi.me b{font-size:clamp(28px,4vw,40px)}
+.loans{margin-top:20px}
 .note{font-size:14px;color:var(--mut);margin-top:24px}
 .err{color:#ff9b88}
 a{color:var(--sky)}
@@ -137,6 +142,18 @@ const MK=[
   ['Soneium',1868,'0x82405D1a189bd6cE4667809C35B37fBE136A4c5B'],
   ['Plasma',9745,'0x061D8e131F26512348ee5FA42e2DF1bA9d6505E9']
 ];
+// Coins borrowed from individuals (totals per coin, lender names removed) and a fixed deduction, in USD.
+const LOANS={ETH:6.03375,SOL:151.312,DOT:1039.958,NEAR:2256.827,S:10064.93,FTT:74.04,LUNC:61.0465};
+const FIXED=200000;
+const CG={ETH:'ethereum',SOL:'solana',DOT:'polkadot',NEAR:'near',S:'sonic-3',FTT:'ftx-token',LUNC:'terra-luna'};
+async function getPrices(){
+  const p={},src={};
+  const get=async u=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),15000);try{return await (await fetch(u,{signal:ac.signal})).json()}finally{clearTimeout(t)}};
+  try{const j=await get('https://api.coingecko.com/api/v3/simple/price?vs_currencies=usd&ids='+Object.values(CG).join(','));
+    for(const k in CG){const v=j?.[CG[k]]?.usd;if(typeof v==='number'&&v>0){p[k]=v;src[k]='CoinGecko'}}}catch{}
+  await Promise.all(Object.keys(CG).filter(k=>p[k]==null).map(async k=>{try{const v=parseFloat((await get('https://api.binance.com/api/v3/ticker/price?symbol='+k+'USDT')).price);if(v>0){p[k]=v;src[k]='Binance'}}catch{}}));
+  return {p,src};
+}
 const store={get(k,d){try{const v=localStorage.getItem('aave3:'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('aave3:'+k,JSON.stringify(v))}catch{}}};
 let picked=store.get('markets',MK.map(m=>m[0])), custom=store.get('rpc',{});
 
@@ -193,6 +210,7 @@ const enc=(ifc,fn,args=[])=>ifc.encodeFunctionData(fn,args);
 
 // ---- formatting ----
 const num=(v,d)=>Number(E.formatUnits(v,d));
+const usd5=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:5,maximumFractionDigits:5});
 const usd=n=>n>0&&n<0.01?'<$0.01':n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:n>=1e6?0:2});
 const D5={minimumFractionDigits:5,maximumFractionDigits:5};
 const amt=n=>n.toLocaleString('en-US',D5);
@@ -265,17 +283,32 @@ function marketHTML(m){
     ${bor.length?`<table class="stack"><thead><tr><th>Asset</th><th>Debt</th><th>Value</th><th>APY</th><th>Rate</th></tr></thead><tbody>${bor.map(r=>`<tr><td class="sym">${esc(r.sym)}</td><td>${amt(r.vd+r.sd)}</td><td>${v(r.vd+r.sd,r.price)}</td><td>${r.borApy==null?'—':pct(r.borApy)}</td><td>${r.sd>0?(r.vd>0?'Mixed':'Stable'):'Variable'}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing borrowed.</p>'}</div>
   </div></section>`;
 }
-function render(user,results){
+function render(user,results,px){
   const pos=results.filter(r=>r.ok&&!r.v.empty).map(r=>r.v).sort((a,b)=>(b.col+b.debt)-(a.col+a.debt));
   const none=results.filter(r=>r.ok&&r.v.empty).map(r=>r.v.label);
   const bad=results.filter(r=>!r.ok);
   const col=pos.reduce((s,m)=>s+m.col,0),supd=pos.reduce((s,m)=>s+m.supUsd,0),debt=pos.reduce((s,m)=>s+m.debt,0);
   const withDebt=pos.filter(m=>isFinite(m.hf)),low=withDebt.sort((a,b)=>a.hf-b.hf)[0];
-  $('sum').innerHTML=pos.length?`<div class="kpis">
-    <div class="kpi"><span>Net worth on Aave</span><b>${usd(supd-debt)}</b></div>
-    <div class="kpi"><span>Total collateral</span><b>${usd(col)}</b></div>
-    <div class="kpi"><span>Total debt</span><b>${usd(debt)}</b></div>
-    <div class="kpi"><span>Lowest health factor</span><b style="color:${low?hfCol(low.hf):'var(--sky)'}">${low?low.hf.toFixed(5):'∞'}</b><span>${low?esc(low.label):'No debt anywhere'}</span></div></div>`:'';
+  const hf=low?low.hf:Infinity,fin=isFinite(hf);
+  const rows=Object.entries(LOANS).map(([k,q])=>({k,q,pr:px.p[k],src:px.src[k]}));
+  const owed=rows.reduce((s,r)=>s+(r.pr?r.q*r.pr:0),0),miss=rows.filter(r=>!r.pr).map(r=>r.k);
+  const aave=supd-debt,mine=aave-FIXED-owed;
+  $('sum').innerHTML=`<section class="hero"><div class="hf">
+    <div><div class="mut" style="font-size:14px">Health factor${pos.length>1&&low?' · lowest, '+esc(low.label):''}</div>
+      <div class="big" style="color:${fin?hfCol(hf):'var(--sky)'}">${fin?hf.toFixed(5):'∞'}</div>
+      <div class="mut" style="font-size:14px">${fin?(hf<1?'Liquidatable now':hf<1.1?'At risk of liquidation':hf<1.5?'Thin margin':'Healthy'):'No debt'}</div></div>
+    <div><div class="scale"><div class="mark" style="left:${fin?hfPos(hf):100}%"></div></div>
+      <div class="ticks">${[1,1.5,2,3,5].map(t=>`<i style="left:${hfPos(t)}%">${t===5?'5+':t.toFixed(1)}</i>`).join('')}</div></div>
+  </div></section>
+  <div class="kpis">
+    <div class="kpi me"><span>My net worth</span><b style="color:${mine>=0?'var(--teal)':'#ff9b88'}">${mine<0?'−':''}${usd(Math.abs(mine))}</b><span>Aave − $200,000 − coins owed${miss.length?' · missing prices: '+miss.join(', '):''}</span></div>
+    <div class="kpi"><span>Net worth on Aave</span><b>${usd(aave)}</b><span>Collateral ${usd(col)} · debt ${usd(debt)}</span></div>
+    <div class="kpi"><span>Fixed deduction</span><b>−${usd(FIXED)}</b></div>
+    <div class="kpi"><span>Coins owed (current prices)</span><b>−${usd(owed)}</b></div></div>
+  <section class="mkt loans"><h3>Coins owed <span class="mut">${usd(owed)}</span></h3>
+    <div class="scroll"><table><thead><tr><th>Coin</th><th>Amount</th><th>Price</th><th>Value</th><th>Source</th></tr></thead><tbody>
+    ${rows.map(r=>`<tr><td class="sym">${r.k}</td><td>${amt(r.q)}</td><td>${r.pr?usd5(r.pr):'—'}</td><td>${r.pr?usd(r.q*r.pr):'—'}</td><td class="mut">${r.src||'unavailable'}</td></tr>`).join('')}
+    </tbody></table></div></section>`;
   $('out').innerHTML=(pos.length?pos.map(marketHTML).join(''):`<p>No Aave V3 position found for <code>${esc(user)}</code> on the markets checked.</p>`)
     +(none.length?`<p class="note">No position on: ${none.map(esc).join(', ')}.</p>`:'')
     +(bad.length?`<p class="note err">Could not read: ${bad.map(r=>`${esc(r.label)} (${esc(r.e.message||r.e).slice(0,80)})`).join('; ')}. Try again, or set a custom RPC for that chain under “Markets and RPC endpoints”.</p>`:'');
@@ -298,8 +331,9 @@ async function run(input){
     if(!mks.length)throw new Error('No markets selected. Open “Markets and RPC endpoints” and tick at least one.');
     let done=0;$('sum').innerHTML='';$('out').innerHTML='';
     const tick=()=>$('status').textContent=`Reading ${mks.length} markets for ${user.slice(0,6)}…${user.slice(-4)} · ${done}/${mks.length} done`;tick();
+    const pxP=getPrices();
     const results=await Promise.all(mks.map(m=>loadMarket(m,user).then(v=>({ok:true,v}),e=>({ok:false,label:m[0],e})).finally(()=>{done++;tick()})));
-    render(user,results);
+    render(user,results,await pxP);
     $('status').textContent=`${user} · updated ${new Date().toLocaleTimeString()}`;
   }catch(e){$('status').innerHTML=`<span class="err">${esc(e.shortMessage||e.message||e)}</span>`}
   finally{go.disabled=!window.ethers}
