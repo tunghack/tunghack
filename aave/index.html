@@ -64,6 +64,11 @@ th:first-child,td:first-child{text-align:left;padding-left:0}
 .hero .hf{margin:0}.hero .big{font-size:clamp(56px,11vw,92px)}
 .kpi.me{background:#16255a}.kpi.me b{font-size:clamp(28px,4vw,40px)}
 .loans{margin-top:20px}
+.ttl{margin-bottom:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px 24px}
+.mkp{display:flex;gap:10px;flex-wrap:wrap}.mkp[hidden]{display:none}
+@media(max-width:600px){.mkp{width:100%;flex-wrap:nowrap}.mkp .ethp{flex:1;text-align:left;padding:10px 12px}.mkp .ethp b{font-size:24px}}
+.ethp{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 16px;text-align:right}
+.ethp span,.ethp small{display:block;font-size:13px;color:var(--mut)}.ethp b{font:800 clamp(26px,4vw,34px)/1.1 "Red Hat Display",sans-serif;white-space:nowrap}
 .auto{display:inline-flex;gap:8px;align-items:center;margin-top:12px;min-height:44px;cursor:pointer}.auto input{width:20px;height:20px}
 .note{font-size:14px;color:var(--mut);margin-top:24px}
 .err{color:#ff9b88}
@@ -76,7 +81,7 @@ pre,.scroll{overflow-x:auto}
 </head>
 <body>
 <header class="band top"><div class="wrap">
-  <h1>Aave V3 positions</h1>
+  <div class="ttl"><h1>Aave V3 positions</h1><div id="mkp" class="mkp" hidden><div class="ethp" id="p-ETH"><span>ETH</span><b></b><small></small></div><div class="ethp" id="p-BTC"><span>BTC</span><b></b><small></small></div></div></div>
   <p class="mut" style="margin:0;max-width:70ch">Paste a wallet address or ENS name to see its supplies, borrows and health factor on every Aave V3 market. Read straight from the chain through public RPCs; nothing is signed or sent anywhere else.</p>
   <form id="f" autocomplete="off">
     <input type="text" id="addr" placeholder="0x… or name.eth" spellcheck="false" aria-label="Wallet address or ENS name">
@@ -147,7 +152,7 @@ const MK=[
 // Coins borrowed from individuals (totals per coin, lender names removed) and a fixed deduction, in USD.
 const LOANS={ETH:6.03375,SOL:151.312,DOT:1039.958,NEAR:2256.827,S:10064.93,FTT:74.04,LUNC:61.0465};
 const FIXED=200000;
-const CG={ETH:'ethereum',SOL:'solana',DOT:'polkadot',NEAR:'near',S:'sonic-3',FTT:'ftx-token',LUNC:'terra-luna'};
+const CG={BTC:'bitcoin',ETH:'ethereum',SOL:'solana',DOT:'polkadot',NEAR:'near',S:'sonic-3',FTT:'ftx-token',LUNC:'terra-luna'};
 async function getPrices(){
   const p={},src={};
   const get=async u=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),15000);try{return await (await fetch(u,{signal:ac.signal})).json()}finally{clearTimeout(t)}};
@@ -349,6 +354,7 @@ async function run(input,silent=false){
     const px=await pxP;
     for(const k in lastPx.p)if(px.p[k]==null){px.p[k]=lastPx.p[k];px.src[k]=(lastPx.src[k]||'').replace(/ \(last known\)$/,'')+' (last known)'}
     lastPx=px;
+    for(const k of ['ETH','BTC']){const el=$('p-'+k);if(px.p[k]){$('mkp').hidden=false;el.querySelector('b').textContent=usd(px.p[k]);el.querySelector('small').textContent=`${px.src[k]} · ${new Date().toLocaleTimeString()}`}}
     const y=scrollY;render(user,results,px);scrollTo(0,y);
     const stale=results.filter(r=>r.stale).length;
     $('status').dataset.base=`${user} · updated ${new Date().toLocaleTimeString()}${stale?` · ${stale} market(s) showing last reading`:''}`;
