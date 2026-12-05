@@ -142,6 +142,10 @@ const MK=[
 // Coins borrowed from individuals (totals per coin, lender names removed) and a fixed deduction, in USD.
 const LOANS={ETH:6.03375,SOL:151.312,DOT:1039.958,NEAR:2256.827,S:10064.93,FTT:74.04,LUNC:61.0465};
 const FIXED=200000;
+// Collateral counted as ETH or BTC; converted with Aave's own oracle rate to the market's WETH / WBTC.
+const FAM={ETH:['WETH','ETH','WETH.e','wstETH','weETH','cbETH','rETH','osETH','ezETH','rsETH','wrsETH','ETHx','tETH'],BTC:['WBTC','WBTC.e','BTCB','cbBTC','tBTC','LBTC','FBTC','eBTC']};
+const REF={ETH:['WETH','WETH.e','ETH'],BTC:['WBTC','WBTC.e','BTCB','cbBTC']};
+const famOf=s=>FAM.ETH.includes(s)?'ETH':FAM.BTC.includes(s)?'BTC':null;
 const CG={BTC:'bitcoin',ETH:'ethereum',SOL:'solana',DOT:'polkadot',NEAR:'near',S:'sonic-3',FTT:'ftx-token',LUNC:'terra-luna'};
 async function getPrices(){
   const p={},src={};
@@ -226,7 +230,8 @@ async function loadMarket([label,chain,prov],user){
   const ur=await multi(chain,tokens.map(t=>[dp,enc(DP,'getUserReserveData',[t.tokenAddress,user])]));
   const held=tokens.map((t,i)=>({sym:t.symbol,addr:t.tokenAddress,u:dec(DP,'getUserReserveData',ur[i])})).filter(r=>r.u&&(r.u.aBal>0n||r.u.varDebt>0n||r.u.stableDebt>0n));
   const emId=dec(POOL,'getUserEMode',em)?.[0]||0n;
-  const q=[[orc,enc(OR,'getAssetsPrices',[held.map(r=>r.addr)])]];
+  const refs=['ETH','BTC'].map(f=>tokens.find(t=>REF[f].includes(t.symbol))?.tokenAddress||null);
+  const q=[[orc,enc(OR,'getAssetsPrices',[[...held.map(r=>r.addr),...refs.filter(Boolean)]])]];
   held.forEach(r=>q.push([dp,enc(DP,'getReserveConfigurationData',[r.addr])],[dp,enc(DP,'getReserveData',[r.addr])]));
   if(emId>0n)q.push([pool,enc(POOL,'getEModeCategoryLabel',[emId])],[pool,enc(POOL,'getEModeCategoryData',[emId])]);
   const res=await multi(chain,q);
@@ -238,6 +243,9 @@ async function loadMarket([label,chain,prov],user){
     r.sup=num(r.u.aBal,r.dec);r.vd=num(r.u.varDebt,r.dec);r.sd=num(r.u.stableDebt,r.dec);
     r.supApy=rd?apy(rd.liquidityRate):null;r.borApy=rd?apy(rd.variableBorrowRate):null;
   });
+  let k=held.length;const refPx={};
+  ['ETH','BTC'].forEach((f,j)=>{if(refs[j]){const v=prices[k++];refPx[f]=v!=null?num(v,bd):null}});
+  held.forEach(r=>{r.fam=famOf(r.sym);r.ratio=r.fam&&refPx[r.fam]&&r.price!=null?r.price/refPx[r.fam]:null});
   let emLabel='';
   if(emId>0n){const n=res.length;emLabel=dec(POOL,'getEModeCategoryLabel',res[n-2])?.[0]||dec(POOL,'getEModeCategoryData',res[n-1])?.[0]?.[4]||('category '+emId)}
   const supUsd=held.reduce((s,r)=>s+r.sup*(r.price||0),0);
@@ -286,6 +294,18 @@ function render(user,results,px){
   const rows=Object.entries(LOANS).map(([k,q])=>({k,q,pr:px.p[k],src:px.src[k]}));
   const owed=rows.reduce((s,r)=>s+(r.pr?r.q*r.pr:0),0),miss=rows.filter(r=>!r.pr).map(r=>r.k);
   const aave=supd-debt,mine=aave-FIXED-owed;
+  // Collateral restated in ETH / BTC, then valued at the current ETH / BTC price shown at the top.
+  const cols=pos.flatMap(m=>m.held.filter(r=>r.sup>0&&r.u.useAsCollateral).map(r=>{
+    let units=null;
+    if(r.fam){units=r.ratio!=null?r.sup*r.ratio:(r.price!=null&&px.p[r.fam]?r.sup*r.price/px.p[r.fam]:null)}
+    return{r,m,units};}));
+  const tot={ETH:0,BTC:0};let other=0;
+  cols.forEach(c=>{if(c.units!=null)tot[c.r.fam]+=c.units;else other+=c.r.sup*(c.r.price||0)});
+  const famUsd=f=>px.p[f]?tot[f]*px.p[f]:cols.filter(c=>c.r.fam===f&&c.units!=null).reduce((s,c)=>s+c.r.sup*(c.r.price||0),0);
+  const colAlt=famUsd('ETH')+famUsd('BTC')+other;
+  const nonCol=pos.reduce((s,m)=>s+m.held.filter(r=>r.sup>0&&!r.u.useAsCollateral).reduce((t,r)=>t+r.sup*(r.price||0),0),0);
+  const mine2=colAlt+nonCol-debt-FIXED-owed;
+  const sgn=v=>`<b style="color:${v>=0?'var(--teal)':'#ff9b88'}">${v<0?'−':''}${usd(Math.abs(v))}</b>`;
   $('sum').innerHTML=`<section class="hero"><div class="hf">
     <div><div class="mut" style="font-size:14px">Health factor${pos.length>1&&low?' · lowest, '+esc(low.label):''}</div>
       <div class="big" style="color:${fin?hfCol(hf):'var(--sky)'}">${fin?hf.toFixed(5):'∞'}</div>
@@ -295,9 +315,19 @@ function render(user,results,px){
   </div></section>
   <div class="kpis">
     <div class="kpi me"><span>My net worth</span><b style="color:${mine>=0?'var(--teal)':'#ff9b88'}">${mine<0?'−':''}${usd(Math.abs(mine))}</b><span>Aave − $200,000 − coins owed${miss.length?' · missing prices: '+miss.join(', '):''}</span></div>
+    <div class="kpi me"><span>My net worth · ETH/BTC price</span>${sgn(mine2)}<span>Collateral at ETH/BTC price${nonCol>0?' + other supplies':''} − Aave debt − $200,000 − coins owed</span></div>
     <div class="kpi"><span>Net worth on Aave</span><b>${usd(aave)}</b><span>Collateral ${usd(col)} · debt ${usd(debt)}</span></div>
     <div class="kpi"><span>Fixed deduction</span><b>−${usd(FIXED)}</b></div>
     <div class="kpi"><span>Coins owed (current prices)</span><b>−${usd(owed)}</b></div></div>
+  <section class="mkt loans"><h3>Collateral in ETH and BTC <span class="mut">${usd(colAlt)}</span></h3>
+    <div class="stats" style="margin:6px 0 14px">
+      <div><span>Total ETH</span><b>${amt(tot.ETH)} ETH</b><span>${px.p.ETH?'× '+usd(px.p.ETH)+' = '+usd(famUsd('ETH')):''}</span></div>
+      <div><span>Total BTC</span><b>${amt(tot.BTC)} BTC</b><span>${px.p.BTC?'× '+usd(px.p.BTC)+' = '+usd(famUsd('BTC')):''}</span></div>
+      <div><span>Other collateral</span><b>${usd(other)}</b><span>Aave oracle price</span></div>
+      <div><span>Total collateral · ETH/BTC price</span><b>${usd(colAlt)}</b><span>Aave's own figure: ${usd(col)}</span></div></div>
+    ${cols.length?`<div class="scroll"><table><thead><tr><th>Asset</th><th>Market</th><th>Amount</th><th>Rate</th><th>As ETH/BTC</th></tr></thead><tbody>
+    ${cols.map(c=>`<tr><td class="sym">${esc(c.r.sym)}</td><td class="mut">${esc(c.m.label)}</td><td>${amt(c.r.sup)}</td><td>${c.units!=null?amt(c.units/c.r.sup):'—'}</td><td>${c.units!=null?amt(c.units)+' '+c.r.fam:usd(c.r.sup*(c.r.price||0))}</td></tr>`).join('')}
+    </tbody></table></div>`:'<p class="empty">No collateral.</p>'}</section>
   <section class="mkt loans"><h3>Coins owed <span class="mut">${usd(owed)}</span></h3>
     <div class="scroll"><table><thead><tr><th>Coin</th><th>Amount</th><th>Price</th><th>Value</th><th>Source</th></tr></thead><tbody>
     ${rows.map(r=>`<tr><td class="sym">${r.k}</td><td>${amt(r.q)}</td><td>${r.pr?usd5(r.pr):'—'}</td><td>${r.pr?usd(r.q*r.pr):'—'}</td><td class="mut">${r.src||'unavailable'}</td></tr>`).join('')}
