@@ -81,18 +81,13 @@ pre,.scroll{overflow-x:auto}
 </head>
 <body>
 <header class="band top"><div class="wrap">
-  <div class="ttl"><h1>Aave V3 positions</h1><div id="mkp" class="mkp" hidden><div class="ethp" id="p-ETH"><span>ETH</span><b></b><small></small></div><div class="ethp" id="p-BTC"><span>BTC</span><b></b><small></small></div></div></div>
+  <div class="ttl"><div id="mkp" class="mkp" hidden><div class="ethp" id="p-ETH"><span>ETH</span><b></b><small></small></div><div class="ethp" id="p-BTC"><span>BTC</span><b></b><small></small></div></div></div>
   <form id="f" autocomplete="off">
     <input type="text" id="addr" placeholder="0x… or name.eth" spellcheck="false" aria-label="Wallet address or ENS name">
     <button class="pri" id="go" type="submit">Load positions</button>
     <button id="wal" type="button" hidden>Use connected wallet</button>
   </form>
   <label class="auto"><input type="checkbox" id="auto"> Auto-refresh every 15 seconds</label>
-  <details><summary>Markets and RPC endpoints</summary>
-    <div class="chips" id="mks"></div>
-    <p class="mut" style="font-size:14px;margin:8px 0">Custom RPC per chain (optional, tried first). Saved in this browser only.</p>
-    <div class="rpcs" id="rpcs"></div>
-  </details>
   <div id="status" class="mut" role="status" aria-live="polite"></div>
 </div></header>
 <main class="band"><div class="wrap">
@@ -161,12 +156,8 @@ async function getPrices(){
   return {p,src};
 }
 const store={get(k,d){try{const v=localStorage.getItem('aave3:'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('aave3:'+k,JSON.stringify(v))}catch{}}};
-let picked=store.get('markets',MK.map(m=>m[0])), custom=store.get('rpc',{});
+const picked=MK.map(m=>m[0]), custom={};
 
-$('mks').innerHTML=MK.map((m,i)=>`<label><input type="checkbox" data-i="${i}" ${picked.includes(m[0])?'checked':''}>${esc(m[0])}</label>`).join('');
-$('mks').addEventListener('change',()=>{picked=[...$('mks').querySelectorAll('input:checked')].map(c=>MK[c.dataset.i][0]);store.set('markets',picked)});
-$('rpcs').innerHTML=Object.entries(CH).map(([id,c])=>`<label class="mut" style="font-size:13px">${esc(c.n)}<input type="text" data-c="${id}" value="${esc(custom[id]||'')}" placeholder="${esc(c.rpc[0])}"></label>`).join('');
-$('rpcs').addEventListener('change',e=>{const id=e.target.dataset.c;if(!id)return;const v=e.target.value.trim();if(v)custom[id]=v;else delete custom[id];store.set('rpc',custom);delete good[id]});
 
 if(!window.ethers){$('status').innerHTML='<span class="err">Could not load the ethers library from cdn.jsdelivr.net. Check your connection or content blocker and reload.</span>';$('go').disabled=true;}
 const E=window.ethers||{};
@@ -317,7 +308,7 @@ function render(user,results,px){
     </tbody></table></div></section>`;
   $('out').innerHTML=(pos.length?pos.map(marketHTML).join(''):`<p>No Aave V3 position found for <code>${esc(user)}</code> on the markets checked.</p>`)
     +(none.length?`<p class="note">No position on: ${none.map(esc).join(', ')}.</p>`:'')
-    +(bad.length?`<p class="note err">Could not read: ${bad.map(r=>`${esc(r.label)} (${esc(r.e.message||r.e).slice(0,80)})`).join('; ')}. Try again, or set a custom RPC for that chain under “Markets and RPC endpoints”.</p>`:'');
+    +(bad.length?`<p class="note err">Could not read: ${bad.map(r=>`${esc(r.label)} (${esc(r.e.message||r.e).slice(0,80)})`).join('; ')}. It will be retried on the next refresh.</p>`:'');
 }
 
 // ---- controls ----
@@ -341,7 +332,6 @@ async function run(input,silent=false){
     store.set('last',input);
     const u=new URL(location.href);u.searchParams.set('address',input);history.replaceState(null,'',u);
     const mks=MK.filter(m=>picked.includes(m[0]));
-    if(!mks.length)throw new Error('No markets selected. Open “Markets and RPC endpoints” and tick at least one.');
     let done=0;
     if(!silent){$('sum').innerHTML='';$('out').innerHTML=''}
     const tick=()=>{if(!silent)$('status').textContent=`Reading ${mks.length} markets for ${user.slice(0,6)}…${user.slice(-4)} · ${done}/${mks.length} done`};tick();
