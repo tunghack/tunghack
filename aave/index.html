@@ -79,6 +79,7 @@ th:first-child,td:first-child{text-align:left;padding-left:0}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}.quick button{min-height:40px;padding:0 14px;font-size:14px}
 .simin small{display:block;font-size:13px}
 .ghost{position:absolute;top:-6px;width:4px;height:26px;margin-left:-2px;background:rgba(255,255,255,.35);border-radius:2px}
+.stats .liq{margin-top:6px;line-height:1.6}.liq em{font-style:normal;font-weight:700;color:var(--ink);white-space:nowrap}
 .note{font-size:14px;color:var(--mut);margin-top:24px}
 .err{color:#ff9b88}
 a{color:var(--sky)}
@@ -110,7 +111,7 @@ pre,.scroll{overflow-x:auto}
   </section>
   <div id="sum"></div>
   <div id="out"><p class="mut">Positions show up here, one panel per market where the wallet has a supply or a borrow.</p></div>
-  <p class="note">Health factor = Σ(collateral × liquidation threshold) ÷ debt. Below 1.0 the position can be liquidated. “Collateral drop to liquidation” assumes debt value stays fixed. Prices are Aave's own oracle prices in USD. APY is the current variable rate, compounded per second.</p>
+  <p class="note">Health factor = Σ(collateral × liquidation threshold) ÷ debt. Below 1.0 the position can be liquidated. “Collateral drop to liquidation” and the liquidation prices under it assume all collateral prices fall together by the same percentage while debt value stays fixed (liquidation price = current price ÷ health factor). Prices are Aave's own oracle prices in USD. APY is the current variable rate, compounded per second.</p>
 </div></main>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js" integrity="sha384-6Zl0Pc8zjSz8KvmNeXRvUQgY4ryFb+BwDvKCmLYcBME0joAaru491tQgi9B7zsMM" crossorigin="anonymous"></script>
 <script>
@@ -280,6 +281,13 @@ async function loadMarket([label,chain,prov],user){
 }
 
 // ---- rendering ----
+// Price each collateral asset would reach at the liquidation point (all collateral falling together): price ÷ HF.
+function liqList(m,h,extra=[]){
+  if(!isFinite(h))return '';
+  const cs=m.held.filter(r=>r.sup>0&&r.u.useAsCollateral&&r.price);
+  extra.forEach(x=>{if(!cs.some(r=>r.sym===x.sym))cs.push(x)});
+  return cs.length?`<span class="liq">${cs.map(r=>`${esc(r.sym)} ${usd(r.price)} → <em>${usd(r.price/h)}</em>`).join('<br>')}</span>`:'';
+}
 function marketHTML(m){
   const sup=m.held.filter(r=>r.sup>0).sort((a,b)=>b.sup*(b.price||0)-a.sup*(a.price||0));
   const bor=m.held.filter(r=>r.vd+r.sd>0).sort((a,b)=>(b.vd+b.sd)*(b.price||0)-(a.vd+a.sd)*(a.price||0));
@@ -301,7 +309,7 @@ function marketHTML(m){
     <div><span>Available to borrow</span><b>${usd(m.avail)}</b></div>
     <div><span>Borrow power used</span><b>${pct(used,1)}</b></div>
     <div><span>Max LTV · Liq. threshold</span><b>${pct(m.ltv,1)} · ${pct(m.lt,1)}</b></div>
-    <div><span>Collateral drop to liquidation</span><b>${fin?(m.hf<=1?'0%':pct(1-1/m.hf,1)):'—'}</b></div>
+    <div><span>Collateral drop to liquidation</span><b>${fin?(m.hf<=1?'0%':pct(1-1/m.hf,1)):'—'}</b>${liqList(m,m.hf)}</div>
     <div><span>Net yearly interest (est.)</span><b style="color:${earn>=0?'var(--teal)':'#ff9b88'}">${earn>=0?'+':'−'}${usd(Math.abs(earn))}</b></div>
   </div>
   <div class="cols">
@@ -383,7 +391,7 @@ function simCalc(){
     <div class="stats" style="margin:18px 0 0">
       <div><span>Debt after</span><b>${usd(nD)}</b><span>now ${usd(m.debt)}</span></div>
       <div><span>Collateral after</span><b>${usd(nC)}</b><span>now ${usd(m.col)}</span></div>
-      <div><span>Collateral drop to liquidation</span><b>${fin?(nh<=1?'0%':pct(1-1/nh)):'—'}</b><span>now ${m.hf<=1?'0%':pct(1-1/m.hf)}</span></div></div>`;
+      <div><span>Collateral drop to liquidation</span><b>${fin?(nh<=1?'0%':pct(1-1/nh)):'—'}</b><span>now ${m.hf<=1?'0%':pct(1-1/m.hf)}</span>${liqList(m,nh,add>0&&m.eth?[{sym:m.eth.sym,price:m.eth.price}]:[])}</div></div>`;
 }
 $('sm').addEventListener('change',simCalc);
 $('su').addEventListener('input',simCalc);$('se').addEventListener('input',simCalc);
