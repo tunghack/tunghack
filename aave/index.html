@@ -64,6 +64,7 @@ th:first-child,td:first-child{text-align:left;padding-left:0}
 .hero .hf{margin:0}.hero .big{font-size:clamp(56px,11vw,92px)}
 .kpi.me{background:#16255a}.kpi.me b{font-size:clamp(28px,4vw,40px)}
 .loans{margin-top:20px}
+.auto{display:inline-flex;gap:8px;align-items:center;margin-top:12px;min-height:44px;cursor:pointer}.auto input{width:20px;height:20px}
 .note{font-size:14px;color:var(--mut);margin-top:24px}
 .err{color:#ff9b88}
 a{color:var(--sky)}
@@ -82,6 +83,7 @@ pre,.scroll{overflow-x:auto}
     <button class="pri" id="go" type="submit">Load positions</button>
     <button id="wal" type="button" hidden>Use connected wallet</button>
   </form>
+  <label class="auto"><input type="checkbox" id="auto"> Auto-refresh every 15 seconds</label>
   <details><summary>Markets and RPC endpoints</summary>
     <div class="chips" id="mks"></div>
     <p class="mut" style="font-size:14px;margin:8px 0">Custom RPC per chain (optional, tried first). Saved in this browser only.</p>
@@ -315,29 +317,54 @@ function render(user,results,px){
 }
 
 // ---- controls ----
-async function run(input){
-  input=input.trim();if(!input)return;
-  const go=$('go');go.disabled=true;$('status').textContent='Resolving address…';
+const EVERY=15000;
+let busy=false,cur=null,lastRes={},lastPx={p:{},src:{}},timer=null,nextAt=0;
+async function run(input,silent=false){
+  input=input.trim();if(!input||busy)return;
+  busy=true;clearTimeout(timer);
+  const go=$('go');go.disabled=true;
+  if(!silent)$('status').textContent='Resolving address…';
   try{
     let user;
-    if(/\.eth$/i.test(input)){
+    if(silent&&cur&&cur.input===input)user=cur.user;
+    else if(/\.eth$/i.test(input)){
       const prov=new E.JsonRpcProvider(custom[1]||CH[1].rpc[0],1,{staticNetwork:true});
       user=await prov.resolveName(input);if(!user)throw new Error('ENS name not found: '+input);
     }else if(E.isAddress(input.toLowerCase()))user=E.getAddress(input.toLowerCase());
     else throw new Error('That does not look like an Ethereum address (0x followed by 40 hex characters) or an ENS name.');
+    if(!cur||cur.user!==user)lastRes={};
+    cur={input,user};
     store.set('last',input);
     const u=new URL(location.href);u.searchParams.set('address',input);history.replaceState(null,'',u);
     const mks=MK.filter(m=>picked.includes(m[0]));
     if(!mks.length)throw new Error('No markets selected. Open “Markets and RPC endpoints” and tick at least one.');
-    let done=0;$('sum').innerHTML='';$('out').innerHTML='';
-    const tick=()=>$('status').textContent=`Reading ${mks.length} markets for ${user.slice(0,6)}…${user.slice(-4)} · ${done}/${mks.length} done`;tick();
+    let done=0;
+    if(!silent){$('sum').innerHTML='';$('out').innerHTML=''}
+    const tick=()=>{if(!silent)$('status').textContent=`Reading ${mks.length} markets for ${user.slice(0,6)}…${user.slice(-4)} · ${done}/${mks.length} done`};tick();
+    if(silent)$('status').textContent=`${user} · refreshing…`;
     const pxP=getPrices();
-    const results=await Promise.all(mks.map(m=>loadMarket(m,user).then(v=>({ok:true,v}),e=>({ok:false,label:m[0],e})).finally(()=>{done++;tick()})));
-    render(user,results,await pxP);
-    $('status').textContent=`${user} · updated ${new Date().toLocaleTimeString()}`;
-  }catch(e){$('status').innerHTML=`<span class="err">${esc(e.shortMessage||e.message||e)}</span>`}
-  finally{go.disabled=!window.ethers}
+    let results=await Promise.all(mks.map(m=>loadMarket(m,user).then(v=>({ok:true,v}),e=>({ok:false,label:m[0],e})).finally(()=>{done++;tick()})));
+    // On a refresh, keep the last good reading of a market whose RPC failed this time.
+    results=results.map((r,i)=>{const k=mks[i][0];if(r.ok){lastRes[k]=r;return r}return lastRes[k]?{...lastRes[k],stale:true}:r});
+    const px=await pxP;
+    for(const k in lastPx.p)if(px.p[k]==null){px.p[k]=lastPx.p[k];px.src[k]=(lastPx.src[k]||'').replace(/ \(last known\)$/,'')+' (last known)'}
+    lastPx=px;
+    const y=scrollY;render(user,results,px);scrollTo(0,y);
+    const stale=results.filter(r=>r.stale).length;
+    $('status').dataset.base=`${user} · updated ${new Date().toLocaleTimeString()}${stale?` · ${stale} market(s) showing last reading`:''}`;
+    $('status').textContent=$('status').dataset.base;
+  }catch(e){$('status').dataset.base='';$('status').innerHTML=`<span class="err">${esc(e.shortMessage||e.message||e)}</span>`}
+  finally{busy=false;go.disabled=!window.ethers;schedule()}
 }
+function schedule(){
+  clearTimeout(timer);nextAt=0;
+  if(!$('auto').checked||!cur||document.hidden)return;
+  nextAt=Date.now()+EVERY;timer=setTimeout(()=>run(cur.input,true),EVERY);
+}
+setInterval(()=>{const b=$('status').dataset.base;if(b&&nextAt&&!busy)$('status').textContent=`${b} · next in ${Math.max(0,Math.ceil((nextAt-Date.now())/1000))}s`},1000);
+$('auto').checked=store.get('auto',true);
+$('auto').addEventListener('change',()=>{store.set('auto',$('auto').checked);if($('auto').checked&&cur)run(cur.input,true);else schedule()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)schedule();else if($('auto').checked&&cur)run(cur.input,true)});
 $('f').addEventListener('submit',e=>{e.preventDefault();run($('addr').value)});
 if(window.ethereum){$('wal').hidden=false;$('wal').addEventListener('click',async()=>{try{const [a]=await window.ethereum.request({method:'eth_requestAccounts'});if(a){$('addr').value=a;run(a)}}catch(e){$('status').innerHTML=`<span class="err">${esc(e.message||e)}</span>`}})}
 const start=new URLSearchParams(location.search).get('address')||store.get('last','');
