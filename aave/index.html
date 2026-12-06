@@ -294,11 +294,15 @@ async function loadMarket([label,chain,prov],user){
   return{label,chain,supUsd,eth,col:num(col,bd),debt:num(debt,bd),avail:num(avail,bd),lt:Number(lt)/1e4,ltv:Number(ltv)/1e4,hf:debt===0n?Infinity:num(hf,18),emLabel,held};
 }
 
+const LST=['wstETH','weETH','rETH','cbETH','osETH','ezETH','rsETH','ETHx','wrsETH'];
 // ---- rendering ----
 function marketHTML(m){
   const sup=m.held.filter(r=>r.sup>0).sort((a,b)=>b.sup*(b.price||0)-a.sup*(a.price||0));
   const bor=m.held.filter(r=>r.vd+r.sd>0).sort((a,b)=>(b.vd+b.sd)*(b.price||0)-(a.vd+a.sd)*(a.price||0));
   const v=(n,p)=>p==null?'—':usd(n*p);
+  // ETH equivalent for liquid-staking tokens, using Aave's oracle rate against the market's WETH.
+  const ethPx=m.eth?.price||m.held.find(r=>['WETH','WETH.e','ETH'].includes(r.sym))?.price;
+  const lst=r=>ethPx&&r.price&&LST.includes(r.sym)?`<br><span class="mut" style="font-size:13px">≈ ${amt(r.sup*r.price/ethPx)} ETH · 1 ${esc(r.sym)} = ${(r.price/ethPx).toFixed(4)} ETH</span>`:'';
   const fin=isFinite(m.hf),used=m.col*m.ltv>0?m.debt/(m.col*m.ltv):0;
   const earn=sup.reduce((s,r)=>s+r.sup*(r.price||0)*(r.supApy||0),0)-bor.reduce((s,r)=>s+(r.vd+r.sd)*(r.price||0)*(r.borApy||0),0);
   const net=m.supUsd-m.debt;
@@ -320,7 +324,7 @@ function marketHTML(m){
   </div>
   <div class="cols">
     <div><h3>Supplied <span class="mut">${usd(sup.reduce((s,r)=>s+r.sup*(r.price||0),0))}</span></h3>
-    ${sup.length?`<table class="stack"><thead><tr><th>Asset</th><th>Balance</th><th>Value</th><th>APY</th><th>Collateral</th></tr></thead><tbody>${sup.map(r=>`<tr><td class="sym">${esc(r.sym)}</td><td>${amt(r.sup)}</td><td>${v(r.sup,r.price)}</td><td>${r.supApy==null?'—':pct(r.supApy)}</td><td class="${r.u.useAsCollateral?'on':'off'}">${r.u.useAsCollateral?'Yes':'No'}${r.u.useAsCollateral&&r.elt!=null?` <span class="mut">(LT ${pct(r.elt,1)}${r.inE?' E-Mode':''})</span>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing supplied.</p>'}</div>
+    ${sup.length?`<table class="stack"><thead><tr><th>Asset</th><th>Balance</th><th>Value</th><th>APY</th><th>Collateral</th></tr></thead><tbody>${sup.map(r=>`<tr><td class="sym">${esc(r.sym)}</td><td>${amt(r.sup)}${lst(r)}</td><td>${v(r.sup,r.price)}</td><td>${r.supApy==null?'—':pct(r.supApy)}</td><td class="${r.u.useAsCollateral?'on':'off'}">${r.u.useAsCollateral?'Yes':'No'}${r.u.useAsCollateral&&r.elt!=null?` <span class="mut">(LT ${pct(r.elt,1)}${r.inE?' E-Mode':''})</span>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing supplied.</p>'}</div>
     <div><h3>Borrowed <span class="mut">${usd(bor.reduce((s,r)=>s+(r.vd+r.sd)*(r.price||0),0))}</span></h3>
     ${bor.length?`<table class="stack"><thead><tr><th>Asset</th><th>Debt</th><th>Value</th><th>APY</th><th>Rate</th></tr></thead><tbody>${bor.map(r=>`<tr><td class="sym">${esc(r.sym)}</td><td>${amt(r.vd+r.sd)}</td><td>${v(r.vd+r.sd,r.price)}</td><td>${r.borApy==null?'—':pct(r.borApy)}</td><td>${r.sd>0?(r.vd>0?'Mixed':'Stable'):'Variable'}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing borrowed.</p>'}</div>
   </div></section>`;
