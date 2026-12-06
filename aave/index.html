@@ -87,6 +87,7 @@ th:first-child,td:first-child{text-align:left;padding-left:0}
 .chg b{display:block;font-size:17px;color:var(--ink);white-space:nowrap}
 .warn{color:#ff9b88;font-size:14px;margin-top:12px}
 .ghost{position:absolute;top:-6px;width:4px;height:26px;margin-left:-2px;background:rgba(255,255,255,.35);border-radius:2px}
+.tot td{border-top:1px solid var(--line)}.hold td:first-child{white-space:normal}
 .grp td{text-align:left;padding:14px 0 6px;border-bottom:1px solid var(--line);font-size:15px;white-space:normal}.grp td b{margin-right:8px}
 @media(max-width:600px){.stack tr.grp td{padding-inline-start:0}.stack tr.grp td::before{display:none}}
 .note{font-size:14px;color:var(--mut);margin-top:24px}
@@ -298,6 +299,16 @@ async function loadMarket([label,chain,prov],user){
 
 const BTCS=['WBTC','WBTC.e','BTCB','cbBTC','tBTC','LBTC','FBTC','eBTC'];
 const LST=['wstETH','weETH','rETH','cbETH','osETH','ezETH','rsETH','ETHx','wrsETH'];
+// ETH (WETH + staking tokens) and BTC supplied in a market, converted with Aave's oracle rate to WETH / WBTC.
+function famUnits(m){
+  const ethPx=m.eth?.price||m.held.find(r=>['WETH','WETH.e','ETH'].includes(r.sym))?.price;
+  const btcPx=m.held.find(r=>r.sym==='WBTC')?.price;
+  let eth=0,btc=0;
+  for(const r of m.held){if(!(r.sup>0)||!r.price)continue;
+    if(['WETH','WETH.e','ETH'].includes(r.sym)||LST.includes(r.sym)){if(ethPx)eth+=r.sup*r.price/ethPx}
+    else if(BTCS.includes(r.sym))btc+=btcPx?r.sup*r.price/btcPx:r.sup;}
+  return{eth,btc};
+}
 // ---- rendering ----
 function marketHTML(m){
   const sup=m.held.filter(r=>r.sup>0).sort((a,b)=>b.sup*(b.price||0)-a.sup*(a.price||0));
@@ -360,10 +371,19 @@ function render(user,results,px){
     <div class="kpi me"><span>My net worth</span><b style="color:${mine>=0?'var(--teal)':'#ff9b88'}">${mine<0?'−':''}${usd(Math.abs(mine))}</b><span>Aave − $200,000 − coins owed${miss.length?' · missing prices: '+miss.join(', '):''}</span></div>
     <div class="kpi"><span>Net worth on Aave</span><b>${usd(aave)}</b><span>Collateral ${usd(col)} · debt ${usd(debt)}</span></div>
     <div class="kpi"><span>Fixed deduction</span><b>−${usd(FIXED)}</b></div>
-    <div class="kpi"><span>Coins owed (current prices)</span><b>−${usd(owed)}</b></div></div>`;
+    <div class="kpi"><span>Coins owed (current prices)</span><b>−${usd(owed)}</b></div></div>
+  ${(()=>{const t=pos.map(famUnits).reduce((a,b)=>({eth:a.eth+b.eth,btc:a.btc+b.btc}),{eth:0,btc:0});
+    const ep=px.p.ETH,bp=px.p.BTC,owedEth=ep?owed/ep:null,net=owedEth!=null?t.eth-owedEth:null;
+    const val=(q,p)=>p&&q!=null?(q<0?'−':'')+usd(Math.abs(q*p)):'—',eq=q=>(q<0?'−':'')+amt(Math.abs(q));
+    return `<section class="mkt loans"><h3>My ETH and BTC</h3><div class="scroll"><table class="hold"><thead><tr><th></th><th>Amount</th><th>Value</th></tr></thead><tbody>
+      <tr><td>ETH collateral (WETH + wstETH)</td><td>${amt(t.eth)} ETH</td><td>${val(t.eth,ep)}</td></tr>
+      <tr><td>Coins owed, in ETH${ep?`<br><span class="mut" style="font-size:13px">${usd(owed)} ÷ ${usd(ep)}</span>`:''}</td><td>${owedEth!=null?'−'+amt(owedEth)+' ETH':'—'}</td><td>${owedEth!=null?'−'+usd(owed):'—'}</td></tr>
+      <tr class="tot"><td><b>ETH I actually have</b></td><td><b>${net!=null?eq(net)+' ETH':'—'}</b></td><td><b>${val(net,ep)}</b></td></tr>
+      <tr class="tot"><td><b>BTC</b> <span class="mut">(WBTC)</span></td><td><b>${amt(t.btc)} BTC</b></td><td><b>${val(t.btc,bp)}</b></td></tr>
+    </tbody></table></div><p class="mut" style="font-size:13px;margin:8px 0 0">Values at the ETH and BTC prices shown at the top. Aave debt is not deducted here.</p></section>`})()}`;
   const loansHTML=`<section class="mkt loans"><h3>Coins owed <span class="mut">${usd(owed)}</span></h3>
-    <div class="scroll"><table><thead><tr><th>Coin</th><th>Amount</th><th>Price</th><th>Value</th><th>Source</th></tr></thead><tbody>
-    ${rows.map(r=>`<tr><td class="sym">${r.k}</td><td>${amt(r.q)}</td><td>${r.pr?usd5(r.pr):'—'}</td><td>${r.pr?usd(r.q*r.pr):'—'}</td><td class="mut">${r.src||'unavailable'}</td></tr>`).join('')}
+    <div class="scroll"><table><thead><tr><th>Coin</th><th>Amount</th><th>Price</th><th>Value</th><th>In ETH</th><th>Source</th></tr></thead><tbody>
+    ${rows.map(r=>`<tr><td class="sym">${r.k}</td><td>${amt(r.q)}</td><td>${r.pr?usd5(r.pr):'—'}</td><td>${r.pr?usd(r.q*r.pr):'—'}</td><td>${r.pr&&px.p.ETH?amt(r.q*r.pr/px.p.ETH):'—'}</td><td class="mut">${r.src||'unavailable'}</td></tr>`).join('')}
     </tbody></table></div></section>`;
   $('out').innerHTML=(pos.length?pos.map(marketHTML).join(''):`<p>No Aave V3 position found for <code>${esc(user)}</code> on the markets checked.</p>`)
     +loansHTML
