@@ -87,6 +87,7 @@ th:first-child,td:first-child{text-align:left;padding-left:0}
 .chg b{display:block;font-size:17px;color:var(--ink);white-space:nowrap}
 .warn{color:#ff9b88;font-size:14px;margin-top:12px}
 .ghost{position:absolute;top:-6px;width:4px;height:26px;margin-left:-2px;background:rgba(255,255,255,.35);border-radius:2px}
+.ethsum{margin:0 0 10px;font-size:15px}.ethsum b{white-space:nowrap}
 .note{font-size:14px;color:var(--mut);margin-top:24px}
 .err{color:#ff9b88}
 a{color:var(--sky)}
@@ -302,6 +303,8 @@ function marketHTML(m){
   const v=(n,p)=>p==null?'—':usd(n*p);
   // ETH equivalent for liquid-staking tokens, using Aave's oracle rate against the market's WETH.
   const ethPx=m.eth?.price||m.held.find(r=>['WETH','WETH.e','ETH'].includes(r.sym))?.price;
+  const ethLike=sup.filter(r=>r.price&&(['WETH','WETH.e','ETH'].includes(r.sym)||LST.includes(r.sym)));
+  const ethTot=ethPx?ethLike.reduce((s,r)=>s+r.sup*r.price/ethPx,0):0;
   const lst=r=>ethPx&&r.price&&LST.includes(r.sym)?`<br><span class="mut" style="font-size:13px">≈ ${amt(r.sup*r.price/ethPx)} ETH · 1 ${esc(r.sym)} = ${(r.price/ethPx).toFixed(4)} ETH</span>`:'';
   const fin=isFinite(m.hf),used=m.col*m.ltv>0?m.debt/(m.col*m.ltv):0;
   const earn=sup.reduce((s,r)=>s+r.sup*(r.price||0)*(r.supApy||0),0)-bor.reduce((s,r)=>s+(r.vd+r.sd)*(r.price||0)*(r.borApy||0),0);
@@ -324,6 +327,7 @@ function marketHTML(m){
   </div>
   <div class="cols">
     <div><h3>Supplied <span class="mut">${usd(sup.reduce((s,r)=>s+r.sup*(r.price||0),0))}</span></h3>
+    ${ethTot>0&&ethLike.length>1?`<p class="ethsum">Total ETH equivalent <b>≈ ${amt(ethTot)} ETH</b> <span class="mut">(${ethLike.map(r=>esc(r.sym)).join(' + ')})</span></p>`:''}
     ${sup.length?`<table class="stack"><thead><tr><th>Asset</th><th>Balance</th><th>Value</th><th>APY</th><th>Collateral</th></tr></thead><tbody>${sup.map(r=>`<tr><td class="sym">${esc(r.sym)}</td><td>${amt(r.sup)}${lst(r)}</td><td>${v(r.sup,r.price)}</td><td>${r.supApy==null?'—':pct(r.supApy)}</td><td class="${r.u.useAsCollateral?'on':'off'}">${r.u.useAsCollateral?'Yes':'No'}${r.u.useAsCollateral&&r.elt!=null?` <span class="mut">(LT ${pct(r.elt,1)}${r.inE?' E-Mode':''})</span>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing supplied.</p>'}</div>
     <div><h3>Borrowed <span class="mut">${usd(bor.reduce((s,r)=>s+(r.vd+r.sd)*(r.price||0),0))}</span></h3>
     ${bor.length?`<table class="stack"><thead><tr><th>Asset</th><th>Debt</th><th>Value</th><th>APY</th><th>Rate</th></tr></thead><tbody>${bor.map(r=>`<tr><td class="sym">${esc(r.sym)}</td><td>${amt(r.vd+r.sd)}</td><td>${v(r.vd+r.sd,r.price)}</td><td>${r.borApy==null?'—':pct(r.borApy)}</td><td>${r.sd>0?(r.vd>0?'Mixed':'Stable'):'Variable'}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing borrowed.</p>'}</div>
@@ -350,12 +354,13 @@ function render(user,results,px){
     <div class="kpi me"><span>My net worth</span><b style="color:${mine>=0?'var(--teal)':'#ff9b88'}">${mine<0?'−':''}${usd(Math.abs(mine))}</b><span>Aave − $200,000 − coins owed${miss.length?' · missing prices: '+miss.join(', '):''}</span></div>
     <div class="kpi"><span>Net worth on Aave</span><b>${usd(aave)}</b><span>Collateral ${usd(col)} · debt ${usd(debt)}</span></div>
     <div class="kpi"><span>Fixed deduction</span><b>−${usd(FIXED)}</b></div>
-    <div class="kpi"><span>Coins owed (current prices)</span><b>−${usd(owed)}</b></div></div>
-  <section class="mkt loans"><h3>Coins owed <span class="mut">${usd(owed)}</span></h3>
+    <div class="kpi"><span>Coins owed (current prices)</span><b>−${usd(owed)}</b></div></div>`;
+  const loansHTML=`<section class="mkt loans"><h3>Coins owed <span class="mut">${usd(owed)}</span></h3>
     <div class="scroll"><table><thead><tr><th>Coin</th><th>Amount</th><th>Price</th><th>Value</th><th>Source</th></tr></thead><tbody>
     ${rows.map(r=>`<tr><td class="sym">${r.k}</td><td>${amt(r.q)}</td><td>${r.pr?usd5(r.pr):'—'}</td><td>${r.pr?usd(r.q*r.pr):'—'}</td><td class="mut">${r.src||'unavailable'}</td></tr>`).join('')}
     </tbody></table></div></section>`;
   $('out').innerHTML=(pos.length?pos.map(marketHTML).join(''):`<p>No Aave V3 position found for <code>${esc(user)}</code> on the markets checked.</p>`)
+    +loansHTML
     +(none.length?`<p class="note">No position on: ${none.map(esc).join(', ')}.</p>`:'')
     +'';simSetup(pos);
   $('out').innerHTML+=(bad.length?`<p class="note err">Could not read: ${bad.map(r=>`${esc(r.label)} (${esc(r.e.message||r.e).slice(0,80)})`).join('; ')}. It will be retried on the next refresh.</p>`:'');
