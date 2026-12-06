@@ -224,11 +224,10 @@ const enc=(ifc,fn,args=[])=>ifc.encodeFunctionData(fn,args);
 
 // ---- formatting ----
 const num=(v,d)=>Number(E.formatUnits(v,d));
-const usd5=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:5,maximumFractionDigits:5});
+const usd5=n=>'$'+(n>=1?n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):n.toLocaleString('en-US',{maximumSignificantDigits:4}));
 const usd=n=>n>0&&n<0.01?'<$0.01':n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:n>=1e6?0:2});
-const D5={minimumFractionDigits:5,maximumFractionDigits:5};
-const amt=n=>n.toLocaleString('en-US',D5);
-const pct=n=>(n*100).toLocaleString('en-US',D5)+'%';
+const amt=n=>n===0?'0':n>=1000?n.toLocaleString('en-US',{maximumFractionDigits:2}):n>=1?n.toLocaleString('en-US',{maximumFractionDigits:4}):n.toLocaleString('en-US',{maximumSignificantDigits:5});
+const pct=(n,d=2)=>(n*100).toLocaleString('en-US',{maximumFractionDigits:d})+'%';
 const apy=r=>{const apr=Number(r)/1e27;return Math.pow(1+apr/31536000,31536000)-1};
 const hfCol=h=>h<1.1?'var(--red)':h<1.5?'#f39a3b':h<2?'var(--yel)':h<3?'var(--teal)':'var(--sky)';
 const hfPos=h=>Math.max(0,Math.min(1,Math.log(Math.max(h,1))/Math.log(5)))*100; // 1 → 0%, 5 → 100%, log scale
