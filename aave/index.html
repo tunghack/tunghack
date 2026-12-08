@@ -437,7 +437,7 @@ function simCalc(){
   const dDebt=(borrow?1:-1)*ua*c.uPx;
   const rUsd=(wd?-1:1)*ea*(m.eth?.price||0),rLt=wd?(c.w?.elt??m.eth?.lt??0):(m.eth?.lt||0),lUsd=loopEth*(m.eth?.price||0);
   const eUsd=rUsd+lUsd;
-  const nD=Math.max(0,m.debt+dDebt),nC=Math.max(0,m.col+eUsd),nW=Math.max(0,m.col*m.lt+rUsd*rLt+lUsd*(m.eth?.lt||0));
+  const nD=Math.max(0,m.debt+dDebt),nC=Math.max(0,m.col+eUsd),nW=Math.max(0,m.hf*m.debt+rUsd*rLt+lUsd*(m.eth?.lt||0)); // Aave's exact weighted collateral (its LT figure is rounded to 0.01%)
   const nh=nD<1e-6?Infinity:nW/nD,fin=isFinite(nh),d=fin?nh-m.hf:null;
   const maxDebt=m.debt+m.avail+eUsd*(m.eth?.ltv||0); // Aave's own borrow headroom, adjusted for ETH added or withdrawn
   const warn=fin&&nh<1?'Health factor below 1: Aave would block this, and the position would be liquidatable.'
