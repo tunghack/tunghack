@@ -116,6 +116,9 @@ pre,.scroll{overflow-x:auto}
       <div><div class="seg" id="eseg"><button type="button" data-m="add" class="on">Add</button><button type="button" data-m="withdraw">Withdraw</button></div>
         <div class="fld"><input id="se" type="text" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="ETH amount"><span>ETH</span></div>
         <div class="quick" id="seq"><button type="button" data-v="1">1</button><button type="button" data-v="5">5</button><button type="button" data-v="10">10</button><button type="button" data-v="50">50</button><button type="button" data-v="max" id="semax" hidden>Max</button></div><small id="sei" class="mut"></small></div>
+      <div><div class="mut" style="font-size:14px;min-height:40px;margin-bottom:8px;display:flex;align-items:center">Price drop</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="fld"><input id="spe" type="text" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="ETH price drop in percent"><span>% ETH</span></div><div class="fld"><input id="spb" type="text" inputmode="decimal" placeholder="= ETH" autocomplete="off" aria-label="BTC price drop in percent"><span>% BTC</span></div></div>
+        <div class="quick" id="spq"><button type="button" data-v="10">−10%</button><button type="button" data-v="20">−20%</button><button type="button" data-v="30">−30%</button><button type="button" data-v="40">−40%</button><button type="button" data-v="50">−50%</button></div><small id="spi" class="mut"></small></div>
     </div>
     <div id="so"></div>
   </section>
@@ -437,17 +440,27 @@ function simCalc(){
   const dDebt=(borrow?1:-1)*ua*c.uPx;
   const rUsd=(wd?-1:1)*ea*(m.eth?.price||0),rLt=wd?(c.w?.elt??m.eth?.lt??0):(m.eth?.lt||0),lUsd=loopEth*(m.eth?.price||0);
   const eUsd=rUsd+lUsd;
-  const nD=Math.max(0,m.debt+dDebt),nC=Math.max(0,m.col+eUsd),nW=Math.max(0,m.hf*m.debt+rUsd*rLt+lUsd*(m.eth?.lt||0)); // Aave's exact weighted collateral (its LT figure is rounded to 0.01%)
+  // Price drop: ETH family (WETH, wstETH, …) and BTC family fall by the given %; ETH added above falls too. Stablecoins stay put.
+  const pE=Math.min(pnum($('spe').value),100)/100,pBi=$('spb').value.trim(),pB=pBi?Math.min(pnum(pBi),100)/100:pE;
+  const isE=s=>['WETH','WETH.e','ETH'].includes(s)||LST.includes(s),isB=s=>BTCS.includes(s),pf=s=>isE(s)?pE:isB(s)?pB:0;
+  let lossW=0,lossC=0,lossD=0;
+  for(const r of m.held){const f=pf(r.sym);if(!f||!r.price)continue;
+    if(r.sup>0&&r.u.useAsCollateral){lossC+=r.sup*r.price*f;lossW+=r.sup*r.price*r.elt*f}
+    lossD+=(r.vd+r.sd)*r.price*f}
+  lossC+=eUsd*pE;lossW+=(rUsd*rLt+lUsd*(m.eth?.lt||0))*pE;
+  const drp=pE>0||pB>0;
+  $('spi').textContent=drp?`ETH and staked ETH −${+(pE*100).toFixed(2)}% · BTC −${+(pB*100).toFixed(2)}% · stablecoins unchanged`:'Leave BTC empty to use the same % as ETH';
+  const nD=Math.max(0,m.debt+dDebt-lossD),nC=Math.max(0,m.col+eUsd-lossC),nW=Math.max(0,m.hf*m.debt+rUsd*rLt+lUsd*(m.eth?.lt||0)-lossW); // starts from Aave's exact weighted collateral (its LT figure is rounded to 0.01%)
   const nh=nD<1e-6?Infinity:nW/nD,fin=isFinite(nh),d=fin?nh-m.hf:null;
   const maxDebt=m.debt+m.avail+eUsd*(m.eth?.ltv||0); // Aave's own borrow headroom, adjusted for ETH added or withdrawn
-  const warn=fin&&nh<1?'Health factor below 1: Aave would block this, and the position would be liquidatable.'
+  const warn=fin&&nh<1?(drp?'Health factor below 1: at these prices the position would be liquidated.':'Health factor below 1: Aave would block this, and the position would be liquidatable.')
     :borrow&&ua>0&&nD>maxDebt+0.01?`Aave would block this borrow: debt would pass your borrow limit of ${usd(Math.max(0,maxDebt))}.`:'';
   const drop=h=>isFinite(h)?(h<=1?'0%':pct(1-1/h)):'—';
   const cs=m.held.filter(r=>r.sup>0&&r.u.useAsCollateral&&r.price).map(r=>({sym:r.sym,price:r.price,had:true}));
   if(((!wd&&ea>0)||loopEth>0)&&m.eth&&!cs.some(r=>r.sym===m.eth.sym))cs.push({sym:m.eth.sym,price:m.eth.price,had:false});
   const lp=(pr,h)=>isFinite(h)?usd(pr/h):'No liquidation';
   $('so').innerHTML=`<div class="hf" style="margin:0">
-    <div><div class="mut" style="font-size:14px">New health factor</div>
+    <div><div class="mut" style="font-size:14px">${drp?'Health factor after the price drop':'New health factor'}</div>
       <div class="big" style="color:${fin?hfCol(nh):'var(--sky)'}">${fin?nh.toFixed(5):'∞'}</div>
       <div class="mut" style="font-size:14px">${fin?`now ${m.hf.toFixed(5)} · ${d>=0?'+':'−'}${Math.abs(d).toFixed(5)}`:'No debt left'}</div></div>
     <div><div class="scale"><div class="ghost" style="left:${hfPos(m.hf)}%"></div><div class="mark" style="left:${fin?hfPos(nh):100}%"></div></div>
@@ -457,20 +470,21 @@ function simCalc(){
       <div>Collateral<b>${usd(m.col)} → ${usd(nC)}</b></div>
       <div>Drop to liquidation<b>${drop(m.hf)} → ${drop(nh)}</b></div></div>
     ${warn?`<p class="warn">${warn}</p>`:''}
-    ${cs.length?`<h3 style="margin-top:18px">Liquidation price</h3><div class="scroll"><table><thead><tr><th>Asset</th><th>Price now</th><th>Liquidation now</th><th>Liquidation after</th></tr></thead><tbody>
-      ${cs.map(r=>`<tr><td class="sym">${esc(r.sym)}</td><td>${usd(r.price)}</td><td class="mut">${r.had?lp(r.price,m.hf):'—'}</td><td><em style="font-style:normal;font-weight:700;color:${fin?hfCol(nh):'var(--sky)'}">${lp(r.price,nh)}</em></td></tr>`).join('')}
+    ${cs.length?`<h3 style="margin-top:18px">Liquidation price</h3><div class="scroll"><table><thead><tr><th>Asset</th>${drp?'<th>Price after drop</th>':'<th>Price now</th><th>Liquidation now</th>'}<th>Liquidation after</th></tr></thead><tbody>
+      ${cs.map(r=>{const ap=r.price*(1-pf(r.sym));return `<tr><td class="sym">${esc(r.sym)}</td>${drp?`<td>${usd(ap)}</td>`:`<td>${usd(r.price)}</td><td class="mut">${r.had?lp(r.price,m.hf):'—'}</td>`}<td><em style="font-style:normal;font-weight:700;color:${fin?hfCol(nh):'var(--sky)'}">${pf(r.sym)>=1?'—':lp(ap,nh)}</em></td></tr>`}).join('')}
       </tbody></table></div>`:''}`;
 }
 const segSet=(id,v)=>{for(const b of $(id).querySelectorAll('button'))b.classList.toggle('on',b.dataset.m===v)};
 $('useg').addEventListener('click',e=>{const v=e.target.dataset.m;if(!v)return;uMode=v;segSet('useg',v);simCalc()});
 $('eseg').addEventListener('click',e=>{const v=e.target.dataset.m;if(!v)return;eMode=v;segSet('eseg',v);simCalc()});
 $('sm').addEventListener('change',simCalc);
-$('su').addEventListener('input',simCalc);$('se').addEventListener('input',simCalc);
+$('su').addEventListener('input',simCalc);$('se').addEventListener('input',simCalc);$('spe').addEventListener('input',simCalc);$('spb').addEventListener('input',simCalc);
+$('spq').addEventListener('click',e=>{const v=e.target.dataset.v;if(!v)return;$('spe').value=v;$('spb').value='';simCalc()});
 $('suq').addEventListener('click',e=>{const p=+e.target.dataset.p;if(!p)return;const m=simM();if(!m)return;const c=simCtx(m);
   const base=uMode==='loop'?(m.eth?c.canBorrow/(1-m.eth.ltv*(1-SWAP)):0):uMode==='borrow'?c.canBorrow:c.ud;$('su').value=Math.floor(base*p*100)/100;simCalc()});
 $('seq').addEventListener('click',e=>{const v=e.target.dataset.v;if(!v)return;const m=simM();
   $('se').value=v==='max'?Math.floor(simCtx(m).wBal*1e6)/1e6:v;simCalc()});
-$('sclr').addEventListener('click',()=>{$('su').value='';$('se').value='';simCalc()});
+$('sclr').addEventListener('click',()=>{for(const i of ['su','se','spe','spb'])$(i).value='';simCalc()});
 
 // ---- controls ----
 const EVERY=15000;
