@@ -192,7 +192,7 @@ async function getPrices(){
   return {p,src};
 }
 const store={get(k,d){try{const v=localStorage.getItem('aave3:'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('aave3:'+k,JSON.stringify(v))}catch{}}};
-const picked=MK.map(m=>m[0]), custom={};
+const picked=['Ethereum Core'], custom={}; // only the Ethereum Core market is read
 
 
 if(!window.ethers){$('status').innerHTML='<span class="err">Could not load the ethers library from cdn.jsdelivr.net. Check your connection or content blocker and reload.</span>';}
@@ -525,7 +525,7 @@ async function run(input,silent=false){
     const mks=MK.filter(m=>picked.includes(m[0]));
     let done=0;
     if(!silent){$('hero').innerHTML='';$('sum').innerHTML='';$('out').innerHTML='';$('sim').hidden=true}
-    const tick=()=>{if(!silent)$('status').textContent=`Reading ${mks.length} markets for ${user.slice(0,6)}…${user.slice(-4)} · ${done}/${mks.length} done`};tick();
+    const tick=()=>{if(!silent)$('status').textContent=`Reading ${mks.length>1?mks.length+' markets':mks[0][0]} for ${user.slice(0,6)}…${user.slice(-4)} ${mks.length>1?` · ${done}/${mks.length} done`:'…'}`};tick();
     if(silent)$('status').textContent=`${user} · refreshing…`;
     const pxP=getPrices();
     // A market that has not answered in 15 s is reported as unreachable, so one slow chain cannot hold up the page.
