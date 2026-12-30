@@ -211,7 +211,7 @@ async function rpc(chain,method,params){
   const order=good[chain]?[good[chain],...list.filter(u=>u!==good[chain])]:list;
   let last;
   for(const url of order){
-    const ac=new AbortController(),t=setTimeout(()=>ac.abort(),20000);
+    const ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);
     try{
       const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:++rid,method,params}),signal:ac.signal});
       const j=await r.json();
@@ -528,7 +528,9 @@ async function run(input,silent=false){
     const tick=()=>{if(!silent)$('status').textContent=`Reading ${mks.length} markets for ${user.slice(0,6)}…${user.slice(-4)} · ${done}/${mks.length} done`};tick();
     if(silent)$('status').textContent=`${user} · refreshing…`;
     const pxP=getPrices();
-    let results=await Promise.all(mks.map(m=>loadMarket(m,user).then(v=>({ok:true,v}),e=>({ok:false,label:m[0],e})).finally(()=>{done++;tick()})));
+    // A market that has not answered in 15 s is reported as unreachable, so one slow chain cannot hold up the page.
+    const lim=(pr,ms)=>Promise.race([pr,new Promise((_,no)=>setTimeout(()=>no(new Error('RPC unreachable (timed out)')),ms))]);
+    let results=await Promise.all(mks.map(m=>lim(loadMarket(m,user),15000).then(v=>({ok:true,v}),e=>({ok:false,label:m[0],e})).finally(()=>{done++;tick()})));
     // On a refresh, keep the last good reading of a market whose RPC failed this time.
     results=results.map((r,i)=>{const k=mks[i][0];if(r.ok){lastRes[k]=r;return r}return lastRes[k]?{...lastRes[k],stale:true}:r});
     const px=await pxP;
