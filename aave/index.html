@@ -183,13 +183,19 @@ const MK=[
 const LOANS={ETH:6.03375,SOL:151.312,DOT:1039.958,NEAR:2256.827,S:10064.93,FTT:74.04,LUNC:61.0465};
 const FIXED=200000;
 const CG={BTC:'bitcoin',ETH:'ethereum',SOL:'solana',DOT:'polkadot',NEAR:'near',S:'sonic-3',FTT:'ftx-token',LUNC:'terra-luna'};
+// ETH and BTC come from Binance first (live trades); the other coins and any fallback from CoinGecko, whose free prices refresh about once a minute.
 async function getPrices(){
-  const p={},src={};
-  const get=async u=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),15000);try{return await (await fetch(u,{signal:ac.signal})).json()}finally{clearTimeout(t)}};
-  try{const j=await get('https://api.coingecko.com/api/v3/simple/price?vs_currencies=usd&ids='+Object.values(CG).join(','));
-    for(const k in CG){const v=j?.[CG[k]]?.usd;if(typeof v==='number'&&v>0){p[k]=v;src[k]='CoinGecko'}}}catch{}
-  await Promise.all(Object.keys(CG).filter(k=>p[k]==null).map(async k=>{try{const v=parseFloat((await get('https://api.binance.com/api/v3/ticker/price?symbol='+k+'USDT')).price);if(v>0){p[k]=v;src[k]='Binance'}}catch{}}));
-  return {p,src};
+  const p={},src={},t={};
+  const get=async u=>{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(u,{signal:ac.signal,cache:'no-store'});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(tm)}};
+  const bin=async ks=>{try{const j=await get('https://api.binance.com/api/v3/ticker/price?symbols='+encodeURIComponent(JSON.stringify(ks.map(k=>k+'USDT'))));
+    for(const x of j||[]){const k=x.symbol.replace(/USDT$/,''),v=parseFloat(x.price);if(v>0&&p[k]==null){p[k]=v;src[k]='Binance';t[k]=Date.now()}}}catch{}};
+  const cg=(async()=>{try{const j=await get('https://api.coingecko.com/api/v3/simple/price?vs_currencies=usd&include_last_updated_at=true&ids='+Object.values(CG).join(','));return j}catch{return null}})();
+  await bin(['ETH','BTC']);
+  const j=await cg;
+  for(const k in CG){const v=j?.[CG[k]]?.usd;if(p[k]==null&&typeof v==='number'&&v>0){p[k]=v;src[k]='CoinGecko';t[k]=(j[CG[k]].last_updated_at||0)*1000||Date.now()}}
+  const miss=Object.keys(CG).filter(k=>p[k]==null&&k!=='LUNC');
+  if(miss.length)await bin(miss);
+  return {p,src,t};
 }
 const store={get(k,d){try{const v=localStorage.getItem('aave3:'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('aave3:'+k,JSON.stringify(v))}catch{}}};
 const picked=['Ethereum Core'], custom={}; // only the Ethereum Core market is read
@@ -534,9 +540,9 @@ async function run(input,silent=false){
     // On a refresh, keep the last good reading of a market whose RPC failed this time.
     results=results.map((r,i)=>{const k=mks[i][0];if(r.ok){lastRes[k]=r;return r}return lastRes[k]?{...lastRes[k],stale:true}:r});
     const px=await pxP;
-    for(const k in lastPx.p)if(px.p[k]==null){px.p[k]=lastPx.p[k];px.src[k]=(lastPx.src[k]||'').replace(/ \(last known\)$/,'')+' (last known)'}
+    for(const k in lastPx.p)if(px.p[k]==null){px.p[k]=lastPx.p[k];px.t[k]=lastPx.t?.[k];px.src[k]=(lastPx.src[k]||'').replace(/ \(last known\)$/,'')+' (last known)'}
     lastPx=px;
-    for(const k of ['ETH','BTC']){const el=$('p-'+k);if(px.p[k]){$('mkp').hidden=false;el.querySelector('b').textContent=usd(px.p[k]);el.querySelector('small').textContent=`${px.src[k]} · ${new Date().toLocaleTimeString()}`}}
+    for(const k of ['ETH','BTC']){const el=$('p-'+k);if(px.p[k]){$('mkp').hidden=false;el.querySelector('b').textContent=usd(px.p[k]);el.querySelector('small').textContent=`${px.src[k]} · ${new Date(px.t[k]||Date.now()).toLocaleTimeString()}`}}
     const y=scrollY;render(user,results,px);scrollTo(0,y);
     const stale=results.filter(r=>r.stale).length;
     $('status').dataset.base=`${user} · updated ${new Date().toLocaleTimeString()}${stale?` · ${stale} market(s) showing last reading`:''}`;
